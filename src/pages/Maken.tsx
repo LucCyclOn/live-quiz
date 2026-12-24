@@ -1,0 +1,132 @@
+import { useEffect, useMemo, useState } from 'react'
+import { parseVragen, STANDAARD_PER_RONDE } from '../lib/parser'
+import { mijnSpellen, rpc, type Spel } from '../lib/spel'
+import { foutmelding } from '../lib/supabase'
+
+const SLEUTEL = 'quiz-concept'
+
+function laadConcept(): { tekst: string; perRonde: number } {
+  const leeg = { tekst: '', perRonde: STANDAARD_PER_RONDE }
+  try {
+    return { ...leeg, ...JSON.parse(localStorage.getItem(SLEUTEL) ?? '{}') }
+  } catch {
+    return leeg
+  }
+}
+
+export function Maken() {
+  const [concept, setConcept] = useState(laadConcept)
+  const [bezig, setBezig] = useState(false)
+  const [fout, setFout] = useState('')
+  const [eerder, setEerder] = useState<Spel[]>([])
+
+  useEffect(() => localStorage.setItem(SLEUTEL, JSON.stringify(concept)), [concept])
+  useEffect(() => { mijnSpellen().then(setEerder, (e) => setFout(foutmelding(e))) }, [])
+  const { vragen, rondes, fouten } = useMemo(() => parseVragen(concept.tekst, concept.perRonde), [concept])
+  const eigenKoppen = /^\s*#/m.test(concept.tekst)
+
+  async function maak() {
+    setBezig(true)
+    setFout('')
+    try {
+      const spel = await rpc<Spel>('maak_spel', {
+        p_rondes: rondes.map((r) => ({
+          naam: r.naam,
+          vragen: r.vragen.map(({ vraag, antwoorden }) => ({ vraag, antwoorden })),
+        })),
+      })
+      location.hash = `#/host/${spel.id}`
+    } catch (e) {
+      setFout(foutmelding(e))
+      setBezig(false)
+    }
+  }
+
+  return (
+    <main className="maken">
+      <header>
+        <h1>Nieuwe quiz</h1>
+        <p>De app kijkt na met deze lijst. Je vrienden zien de vragen in je PowerPoint, op hun telefoon staat alleen het vraagnummer.</p>
+      </header>
+
+      <section className="kaart">
+        <label htmlFor="vragen">Vragen en antwoorden</label>
+        <p className="hulp" id="uitleg">
+          Eén per regel, in de volgorde van je PowerPoint: <code>vraag ; antwoord</code>. Meer goede antwoorden? Zet er <code>/</code> tussen.
+          Een regel als <code># Muziek</code> begint een nieuwe ronde.
+        </p>
+        <textarea
+          id="vragen" aria-describedby="uitleg" rows={14} spellCheck={false}
+          placeholder={'Hoofdstad van Frankrijk ; Parijs / Paris\nHoeveel poten heeft een spin? ; 8'}
+          value={concept.tekst}
+          onChange={(e) => setConcept({ ...concept, tekst: e.target.value })}
+        />
+      </section>
+
+      <section className="kaart">
+        <div className="kop">
+          <h2>{vragen.length} {vragen.length === 1 ? 'vraag' : 'vragen'}</h2>
+          {!eigenKoppen && (
+            <label className="rij">
+              Vragen per ronde
+              <select value={concept.perRonde} onChange={(e) => setConcept({ ...concept, perRonde: Number(e.target.value) })}>
+                {[3, 5, 6, 8, 10, 15, 20, 30].map((n) => <option key={n}>{n}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+
+        {fouten.length > 0 && (
+          <div className="fouten" role="status">
+            <strong>
+              {fouten.length === 1 ? '1 regel klopt niet en doet niet mee' : `${fouten.length} regels kloppen niet en doen niet mee`}
+            </strong>
+            <ul>
+              {fouten.map((f) => <li key={f.regel}>Regel {f.regel}: {f.melding} <q>{f.tekst.slice(0, 60)}</q></li>)}
+            </ul>
+          </div>
+        )}
+
+        {vragen.length === 0 && <p className="hulp">Je rondes verschijnen hier zodra je vragen plakt.</p>}
+        {rondes.map((r, i) => {
+          const letOp = r.vragen.filter((v) => v.waarschuwing).length
+          return (
+            <details key={i} className="ronde">
+              <summary>
+                <b>{r.naam}</b>
+                <span>vraag {vragen.indexOf(r.vragen[0]) + 1} t/m {vragen.indexOf(r.vragen.at(-1)!) + 1}</span>
+                {letOp > 0 && <span className="let-op">{letOp} om te controleren</span>}
+              </summary>
+              <ol start={vragen.indexOf(r.vragen[0]) + 1}>
+                {r.vragen.map((v) => (
+                  <li key={v.regel}>
+                    {v.vraag}
+                    <span className="goede">{v.antwoorden.map((a) => <span key={a}>{a}</span>)}</span>
+                    {v.waarschuwing && <p className="let-op">Regel {v.regel}: {v.waarschuwing}</p>}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )
+        })}
+
+        {fout && <p className="melding" role="alert">{fout}</p>}
+        <button className="breed" disabled={!vragen.length || bezig} onClick={maak}>
+          {bezig ? 'Quiz wordt gemaakt…' : 'Quiz klaarzetten'}
+        </button>
+      </section>
+
+      {eerder.length > 0 && (
+        <nav className="eerder">
+          <h2>Eerder gemaakt</h2>
+          {eerder.map((s) => (
+            <a key={s.id} href={`#/host/${s.id}`}>
+              {s.code} · {s.rondes.at(-1)?.tot} vragen · {new Date(s.aangemaakt_op).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })}
+              {s.status === 'klaar' && ' · afgelopen'}
+            </a>
+          ))}
+        </nav>
+      )}
+    </main>
+  )
+}
