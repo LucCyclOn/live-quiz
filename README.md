@@ -62,6 +62,11 @@ niet `localhost`. Anders werkt de QR-code niet.
 
 `npm test` draait de tests, inclusief het echte SQL-script in een lokale Postgres.
 
+## Demo zonder installatie
+
+`npm run demo` maakt `dist/pubquiz-demo.html`: één bestand met laptop, tv en telefoon naast elkaar. De schermen zijn
+de echte app; de database, de QR-scan, de PowerPoint en drie medespelers zijn nagebootst (map `demo/`).
+
 ## Online zetten met Vercel
 
 1. Log op [vercel.com](https://vercel.com) in met GitHub en kies **Add New > Project**.
