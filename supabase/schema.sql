@@ -25,7 +25,7 @@ create table if not exists public.games (
   huidige_ronde int  not null default 0,   -- 0 = nog niet begonnen
   huidige_vraag int  not null default 0,   -- de open of eerstvolgende vraag; lagere nummers zijn dicht
   vraag_open    boolean not null default false,
-  rondes        jsonb not null,            -- [{"naam": "Ronde 1", "van": 1, "tot": 10}, ...]
+  rondes        jsonb not null,            -- [{"naam": "Ronde 1", "van": 1, "tot": 10}, ...]; een stemronde heeft ook "stemmen": true
   aangemaakt_op timestamptz not null default now()
 );
 create index if not exists games_host_idx on public.games (host_id);
@@ -36,9 +36,10 @@ create table if not exists public.questions (
   nummer     int  not null,
   ronde      int  not null,
   vraagtekst text not null check (length(vraagtekst) between 1 and 500),
-  antwoorden text[] not null check (cardinality(antwoorden) between 1 and 20),
+  antwoorden text[] not null check (cardinality(antwoorden) <= 20),  -- leeg bij een stemvraag
   marge_van  numeric,  -- inschattingsvraag: elk getal van marge_van t/m marge_tot is ook goed
   marge_tot  numeric,
+  stemmen    jsonb,    -- gesloten stemvraag: aantal stemmen per speler-id, {"<id>": 3, ...}
   primary key (game_id, nummer)
 );
 
@@ -87,6 +88,24 @@ end $$;
 alter table public.questions add column if not exists marge_van numeric,
                              add column if not exists marge_tot numeric;
 alter table public.answers add column if not exists afwijking numeric;
+
+-- Database van vóór de stemrondes bijwerken.
+alter table public.questions add column if not exists stemmen jsonb;
+alter table public.questions drop constraint if exists questions_antwoorden_check;
+alter table public.questions add constraint questions_antwoorden_check check (cardinality(antwoorden) <= 20);
+
+-- Wie op wie stemde. Dit staat bewust buiten de API: ook de host ziet alleen de aantallen.
+-- In answers komt een lege rij, zodat zichtbaar is wie er al gestemd heeft.
+create table if not exists intern.stemmen (
+  game_id   uuid not null,
+  nummer    int  not null,
+  player_id uuid not null references public.players on delete cascade,
+  op        uuid not null references public.players on delete cascade,
+  primary key (player_id, nummer),
+  foreign key (game_id, nummer) references public.questions on delete cascade
+);
+alter table intern.stemmen enable row level security;
+revoke all on intern.stemmen from public, anon, authenticated;
 
 -- ---------- Antwoordcontrole ----------
 
@@ -297,6 +316,11 @@ language sql volatile set search_path = '' as $$
   where p.game_id = p_game
 $$;
 
+create or replace function intern.is_stemronde(g public.games) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce((g.rondes->(g.huidige_ronde - 1)->>'stemmen')::boolean, false)
+$$;
+
 -- Sluit de open vraag en kijkt hem na: iedereen ziet nu goed of fout. De host opent zelf de
 -- volgende vraag. Na de laatste vraag is de ronde dicht.
 -- Roep dit alleen aan met een slot op het spel.
@@ -305,14 +329,23 @@ language plpgsql volatile set search_path = '' as $$
 declare g public.games;
 begin
   select * into g from public.games where id = p_game;
-  update public.answers a
-  set correct = a.tekst <> '' and (intern.is_goed(a.tekst, q.antwoorden) or intern.in_marge(a.tekst, q.marge_van, q.marge_tot)),
-      -- Het eerste antwoord is het precieze. Wie geen getal invult, krijgt geen afwijking.
-      afwijking = case when q.marge_van is not null
-                       then abs(intern.lees_getal(a.tekst) - intern.lees_getal(q.antwoorden[1])) end
-  from public.questions q
-  where a.game_id = g.id and a.nummer = g.huidige_vraag
-    and q.game_id = g.id and q.nummer = g.huidige_vraag;
+  if intern.is_stemronde(g) then
+    -- Geen goed of fout: alleen de stemmen tellen.
+    update public.questions set stemmen = (
+      select coalesce(jsonb_object_agg(t.op, t.aantal), '{}')
+      from (select op, count(*) as aantal from intern.stemmen
+            where game_id = g.id and nummer = g.huidige_vraag group by op) as t)
+    where game_id = g.id and nummer = g.huidige_vraag;
+  else
+    update public.answers a
+    set correct = a.tekst <> '' and (intern.is_goed(a.tekst, q.antwoorden) or intern.in_marge(a.tekst, q.marge_van, q.marge_tot)),
+        -- Het eerste antwoord is het precieze. Wie geen getal invult, krijgt geen afwijking.
+        afwijking = case when q.marge_van is not null
+                         then abs(intern.lees_getal(a.tekst) - intern.lees_getal(q.antwoorden[1])) end
+    from public.questions q
+    where a.game_id = g.id and a.nummer = g.huidige_vraag
+      and q.game_id = g.id and q.nummer = g.huidige_vraag;
+  end if;
   update public.games
   set huidige_vraag = g.huidige_vraag + 1, vraag_open = false,
       status = case when g.huidige_vraag >= (g.rondes->(g.huidige_ronde - 1)->>'tot')::int
@@ -347,12 +380,13 @@ begin
 end $$;
 
 -- p_rondes: [{"naam": "Ronde 1", "vragen": [{"vraag": "...", "antwoorden": ["..."], "marge": {"van": 95, "tot": 100}}, ...]}, ...]; marge is optioneel
+-- Een stemronde heeft "stemmen": true; de vragen hebben dan geen antwoorden.
 create or replace function public.maak_spel(p_rondes jsonb) returns public.games
 language plpgsql security definer set search_path = '' as $$
 declare
   g public.games;
   r jsonb; v jsonb; aw text[]; m_van numeric; m_tot numeric;
-  n int := 0; rn int := 0; van int;
+  n int := 0; rn int := 0; van int; stemronde boolean;
   indeling jsonb := '[]';
 begin
   if auth.uid() is null then raise exception 'Je bent niet aangemeld.'; end if;
@@ -366,12 +400,18 @@ begin
   for r in select value from jsonb_array_elements(p_rondes) loop
     rn := rn + 1;
     van := n + 1;
+    stemronde := coalesce((r->>'stemmen')::boolean, false);
     if jsonb_typeof(r->'vragen') is distinct from 'array' or jsonb_array_length(r->'vragen') = 0 then
       raise exception 'Ronde % heeft geen vragen.', rn;
     end if;
     for v in select value from jsonb_array_elements(r->'vragen') loop
       n := n + 1;
       if n > 100 then raise exception 'Een spel heeft maximaal 100 vragen.'; end if;
+      if stemronde then
+        insert into public.questions (game_id, nummer, ronde, vraagtekst, antwoorden)
+        values (g.id, n, rn, btrim(v->>'vraag'), '{}');
+        continue;
+      end if;
       if jsonb_typeof(v->'antwoorden') is distinct from 'array' then
         raise exception 'Vraag % heeft geen antwoord.', n;
       end if;
@@ -386,8 +426,9 @@ begin
       insert into public.questions (game_id, nummer, ronde, vraagtekst, antwoorden, marge_van, marge_tot)
       values (g.id, n, rn, btrim(v->>'vraag'), aw, m_van, m_tot);
     end loop;
-    indeling := indeling || jsonb_build_object(
-      'naam', left(coalesce(nullif(btrim(r->>'naam'), ''), 'Ronde ' || rn), 60), 'van', van, 'tot', n);
+    indeling := indeling || (jsonb_build_object(
+      'naam', left(coalesce(nullif(btrim(r->>'naam'), ''), 'Ronde ' || rn), 60), 'van', van, 'tot', n)
+      || case when stemronde then '{"stemmen": true}' else '{}' end::jsonb);
   end loop;
 
   update public.games set rondes = indeling where id = g.id returning * into g;
@@ -440,9 +481,10 @@ begin
 end $$;
 
 -- Een antwoord staat meteen vast. Heeft iedereen geantwoord, dan sluit de vraag vanzelf.
+-- In een stemronde is p_tekst het id van de speler op wie je stemt.
 create or replace function public.geef_antwoord(p_game uuid, p_nummer int, p_tekst text) returns void
 language plpgsql security definer set search_path = '' as $$
-declare g public.games; p public.players; v_tekst text := btrim(coalesce(p_tekst, ''));
+declare g public.games; p public.players; v_tekst text := btrim(coalesce(p_tekst, '')); v_op uuid;
 begin
   select * into p from public.players where game_id = p_game and user_id = auth.uid();
   if not found then raise exception 'Je doet niet mee aan dit spel.'; end if;
@@ -456,6 +498,12 @@ begin
     raise exception 'Deze vraag is niet open.';
   end if;
 
+  if intern.is_stemronde(g) then
+    select id into v_op from public.players where game_id = g.id and id::text = v_tekst;
+    if not found then raise exception 'Kies een speler uit de lijst.'; end if;
+    insert into intern.stemmen (game_id, nummer, player_id, op) values (g.id, p_nummer, p.id, v_op);
+    v_tekst := '';
+  end if;
   insert into public.answers (game_id, nummer, player_id, tekst) values (g.id, p_nummer, p.id, v_tekst);
   -- Wie weer antwoordt, doet weer mee.
   update public.players set wacht_op = true where id = p.id and not wacht_op;

@@ -15,6 +15,8 @@ export interface Vraag {
 export interface Ronde {
   naam: string
   vragen: Vraag[]
+  /** Spelers stemmen op elkaar; de vragen hebben geen antwoord. */
+  stemmen?: true
 }
 
 export interface Fout {
@@ -37,6 +39,8 @@ function splits(tekst: string, teken: string): string[] {
 }
 
 const schoon = (t: string) => t.replace(/\\([;/])/g, '$1').trim()
+
+const STEMMEN = /\[\s*stem(?:men|ronde)?\s*\]/i
 
 // Blokhaken met een cijfer erin. Zo blijft een antwoord als `Help! [album]` gewoon tekst.
 const MARGE = /\[(?=[^\]]*\d)[^\]]*\]?/g
@@ -62,6 +66,7 @@ export const toonMarge = (m: Marge) => `${toonGetal(m.van)} t/m ${toonGetal(m.to
  * Eén vraag per regel: `vraag ; antwoord / alternatief`.
  * Bij een inschattingsvraag mag er een marge achter: `vraag ; 99% [95-100]`.
  * Een regel als `# Muziek` begint een ronde. Zonder zulke regels krijgt elke ronde `perRonde` vragen.
+ * Na `# Who's most likely to [stemmen]` is elke regel een vraag waarbij spelers op elkaar stemmen.
  */
 export function parseVragen(
   invoer: string,
@@ -69,20 +74,37 @@ export function parseVragen(
 ): { vragen: Vraag[]; rondes: Ronde[]; fouten: Fout[] } {
   const vragen: Vraag[] = []
   const fouten: Fout[] = []
-  const koppen: { naam: string; vanaf: number }[] = []
+  const koppen: { naam: string; vanaf: number; stemmen?: true }[] = []
   const gezien = new Map<string, number>()
 
   invoer.split(/\r?\n/).forEach((tekst, i) => {
     const regel = i + 1
     if (!tekst.trim()) return
     if (/^\s*#/.test(tekst)) {
-      koppen.push({ naam: tekst.replace(/^[\s#]+/, '').trim().slice(0, 60), vanaf: vragen.length })
+      const naam = tekst.replace(/^[\s#]+/, '').replace(STEMMEN, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
+      koppen.push({ naam, vanaf: vragen.length, ...(STEMMEN.test(tekst) && { stemmen: true as const }) })
       return
     }
     const fout = (melding: string) => fouten.push({ regel, tekst: tekst.trim(), melding })
 
     const delen = splits(tekst, ';')
-    if (delen.length < 2) return fout('Er ontbreekt een puntkomma tussen vraag en antwoord.')
+    if (koppen.at(-1)?.stemmen) {
+      while (delen.length > 1 && !delen.at(-1)!.trim()) delen.pop()
+      const vraag = schoon(delen.join(';'))
+      if (!vraag) return fout('De vraag is leeg.')
+      if (vraag.length > 500) return fout('De vraag is langer dan 500 tekens.')
+      if (vragen.length === MAX_VRAGEN) return fout(`Een spel heeft maximaal ${MAX_VRAGEN} vragen.`)
+      const eerder = gezien.get(vraag.toLowerCase())
+      gezien.set(vraag.toLowerCase(), eerder ?? regel)
+      vragen.push({
+        regel, vraag, antwoorden: [],
+        waarschuwing: eerder ? `Deze vraag staat ook op regel ${eerder}.`
+          : delen.length > 1 ? 'Dit is een stemronde: de hele regel telt als vraag, ook het deel na de puntkomma.' : undefined,
+      })
+      return
+    }
+    if (delen.length < 2)
+      return fout(`Er ontbreekt een puntkomma tussen vraag en antwoord.${koppen.length ? ' Is dit een stemronde? Zet dan [stemmen] achter de naam van de ronde.' : ''}`)
 
     const metMarge = delen.pop()!
     const marges = metMarge.match(MARGE) ?? []
@@ -119,10 +141,10 @@ export function parseVragen(
 
   // Vragen boven de eerste kop vormen hun eigen ronde.
   const grenzen = koppen.length
-    ? [{ naam: '', vanaf: 0 }, ...koppen]
-    : Array.from({ length: Math.ceil(vragen.length / perRonde) }, (_, i) => ({ naam: '', vanaf: i * perRonde }))
+    ? [{ naam: '', vanaf: 0, stemmen: undefined }, ...koppen]
+    : Array.from({ length: Math.ceil(vragen.length / perRonde) }, (_, i) => ({ naam: '', vanaf: i * perRonde, stemmen: undefined }))
   const rondes = grenzen
-    .map((g, i) => ({ naam: g.naam, vragen: vragen.slice(g.vanaf, grenzen[i + 1]?.vanaf) }))
+    .map((g, i) => ({ naam: g.naam, vragen: vragen.slice(g.vanaf, grenzen[i + 1]?.vanaf), ...(g.stemmen && { stemmen: g.stemmen }) }))
     .filter((r) => r.vragen.length)
     .map((r, i) => ({ ...r, naam: r.naam || `Ronde ${i + 1}` }))
 

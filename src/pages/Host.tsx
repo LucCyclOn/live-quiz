@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { Laden } from '../components/Laden'
 import { Nakijken } from '../components/Nakijken'
 import { Ranglijst } from '../components/Stand'
+import { Stemuitslag } from '../components/Stemuitslag'
 import { Verst } from '../components/Verst'
-import { rpc, speelLink, useSpel } from '../lib/spel'
+import { isStemronde, rpc, speelLink, useSpel } from '../lib/spel'
 import { foutmelding } from '../lib/supabase'
 
 /** Bediening op de laptop. Wat iedereen mag zien staat op het tv-scherm (Tv.tsx). */
@@ -14,7 +15,9 @@ export function Host({ gameId }: { gameId: string }) {
   const [gekopieerd, setGekopieerd] = useState(false)
   if (!data) return <Laden data={data} fout={fout} />
 
-  const { spel, spelers, antwoorden } = data
+  const { spel, spelers, vragen, antwoorden } = data
+  const stemmen = isStemronde(spel)
+  const laatste = vragen.find((v) => v.nummer === spel.huidige_vraag - 1)
   const ronde = spel.rondes[spel.huidige_ronde - 1]
   const volgende = spel.rondes[spel.huidige_ronde]
 
@@ -89,7 +92,7 @@ export function Host({ gameId }: { gameId: string }) {
       {spel.vraag_open && (
         <section className="kaart">
           <h2>{klaar.size} van {spelers.length} {spelers.length === 1 ? 'speler' : 'spelers'} klaar</h2>
-          <p className="hulp">De vraag sluit vanzelf als iedereen heeft geantwoord. Is iemand weg, wacht dan niet meer op die speler.</p>
+          <p className="hulp">De vraag sluit vanzelf als iedereen heeft {stemmen ? 'gestemd' : 'geantwoord'}. Is iemand weg, wacht dan niet meer op die speler.</p>
           <ul className="wachtlijst">
             {spelers.map((s) => (
               <li key={s.id}>
@@ -108,12 +111,14 @@ export function Host({ gameId }: { gameId: string }) {
         </section>
       )}
 
-      {(spel.status === 'ronde_nakijken' || (spel.status === 'ronde_actief' && !spel.vraag_open)) && <Verst data={data} />}
+      {(spel.status === 'ronde_nakijken' || (spel.status === 'ronde_actief' && !spel.vraag_open)) && (stemmen
+        ? laatste && <Stemuitslag vraag={laatste} spelers={spelers} />
+        : <Verst data={data} />)}
 
       {(spel.status === 'ronde_klaar' || spel.status === 'klaar') &&
         <section className="kaart"><h2>Stand</h2><Ranglijst spelers={spelers} /></section>}
 
-      {spel.huidige_vraag > (ronde?.van ?? Infinity) &&
+      {!stemmen && spel.huidige_vraag > (ronde?.van ?? Infinity) &&
         <Nakijken key={spel.huidige_ronde} data={data} bezig={bezig}
           beoordeel={(ids, correct) => doe('beoordeel', { p_answers: ids, p_correct: correct })} />}
     </main>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { rpc, type SpelData } from '../lib/spel'
+import { isStemronde, rpc, type SpelData } from '../lib/spel'
 import { foutmelding } from '../lib/supabase'
 import { vuurwerk } from '../lib/vuurwerk'
 
@@ -7,7 +7,8 @@ interface Props { data: SpelData; spelerId: string; ververs: () => void }
 
 /** Eén open vraag. Een verstuurd antwoord staat vast; zonder verbinding blijft de app het proberen. */
 export function Antwoordformulier({ data, spelerId, ververs }: Props) {
-  const { spel, antwoorden } = data
+  const { spel, spelers, antwoorden } = data
+  const stemmen = isStemronde(spel) // dan is `tekst` het id van de gekozen speler
   const nummer = spel.huidige_vraag
   const [tekst, setTekst] = useState('')
   const [verstuurd, setVerstuurd] = useState<string | null>(null) // leeg = 'weet ik niet'
@@ -55,6 +56,40 @@ export function Antwoordformulier({ data, spelerId, ververs }: Props) {
   }
 
   const kop = <p className="ronde-naam">{spel.rondes[spel.huidige_ronde - 1].naam} · vraag {nummer}</p>
+
+  const gekozen = spelers.find((s) => s.id === (verstuurd ?? tekst))
+
+  if (antwoord !== null && stemmen)
+    return (
+      <main className="telefoon">
+        {kop}
+        <h1>{opServer || opgeslagen ? 'Je stem is binnen' : 'Versturen…'}</h1>
+        {gekozen && <p>Je stemde op <b>{gekozen.naam}</b>. Dat ziet niemand anders.</p>}
+        {fout && !opServer
+          ? <p className="balk" role="alert">Geen verbinding. Laat deze pagina open, je stem wordt vanzelf verstuurd.</p>
+          : <p role="status">Zodra iedereen heeft gestemd, zie je wie de meeste stemmen kreeg.</p>}
+      </main>
+    )
+
+  if (stemmen)
+    return (
+      <main className="telefoon">
+        {kop}
+        <h1 id="stemvraag">Op wie stem je?</h1>
+        <form onSubmit={verstuur}>
+          <div className="keuzes" role="radiogroup" aria-labelledby="stemvraag">
+            {spelers.filter((s) => s.wacht_op || s.id === spelerId).map((s) => (
+              <label key={s.id}>
+                <input type="radio" name="stem" value={s.id} checked={tekst === s.id} onChange={() => setTekst(s.id)} />
+                {s.naam}{s.id === spelerId && ' (jij)'}
+              </label>
+            ))}
+          </div>
+          {fout && <p className="balk" role="alert">{fout}</p>}
+          <button className="vast" disabled={!gekozen}>{gekozen ? `Stem op ${gekozen.naam}` : 'Kies een naam'}</button>
+        </form>
+      </main>
+    )
 
   if (antwoord !== null)
     return (

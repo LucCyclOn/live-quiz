@@ -2,8 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Antwoordformulier } from '../components/Antwoordformulier'
 import { Laden } from '../components/Laden'
 import { Ranglijst, winnaars } from '../components/Stand'
+import { Stemuitslag } from '../components/Stemuitslag'
 import { Vraaguitslag } from '../components/Vraaguitslag'
-import { margeVan, mijnId, punten, ranglijst, rpc, useSpel, zoekSpel, type SpelData } from '../lib/spel'
+import { isStemronde, margeVan, mijnId, punten, ranglijst, rpc, useSpel, zoekSpel, type SpelData } from '../lib/spel'
 import { foutmelding } from '../lib/supabase'
 
 export function Begin() {
@@ -101,8 +102,9 @@ function Uitslag({ data, spelerId }: { data: SpelData; spelerId: string }) {
       <h1>{klaar ? winnaars(spelers) : `Je staat ${ik?.plaats}e`}</h1>
       <p>{klaar && `Je bent ${ik?.plaats}e geworden. `}Je hebt {punten(ik?.totaalscore ?? 0)}.</p>
       <Ranglijst spelers={spelers} mijn={spelerId} top={klaar ? undefined : 5} />
-      <h2>Antwoorden van deze ronde</h2>
-      <ul className="nabeschouwing">
+      <h2>{isStemronde(spel) ? 'Stemmen' : 'Antwoorden'} van deze ronde</h2>
+      {isStemronde(spel) && vragen.map((v) => <Stemuitslag key={v.nummer} vraag={v} spelers={spelers} spelerId={spelerId} />)}
+      {!isStemronde(spel) && <ul className="nabeschouwing">
         {vragen.map((v) => {
           const mijn = antwoorden.find((a) => a.nummer === v.nummer && a.player_id === spelerId)
           const anderen = antwoorden.filter((a) => a.nummer === v.nummer && a.player_id !== spelerId && a.tekst)
@@ -122,7 +124,7 @@ function Uitslag({ data, spelerId }: { data: SpelData; spelerId: string }) {
             </li>
           )
         })}
-      </ul>
+      </ul>}
     </main>
   )
 }
