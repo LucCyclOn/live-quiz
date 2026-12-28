@@ -38,6 +38,8 @@ Hoeveel procent van de aarde is water? ; 71% [65-75]
 - Bij een inschattingsvraag zet je de marge tussen blokhaken achter het antwoord: `99% [95-100]`. Elk getal van
   95 t/m 100 is dan goed, ook als `95%`, `95,5` of `ongeveer 96`. Twee getallen (`90 of 95`) is fout. Na het
   sluiten zien spelers het precieze antwoord en de marge.
+- Bij een vraag met marge zien jij en de spelers ook wie er het verst naast zat: die neemt 3 slokken. Bij gelijke
+  afstand zijn dat er meer. Wie geen getal invult, telt niet mee.
 - Hoofdletters, accenten en leestekens tellen niet mee. Eén typefout mag bij antwoorden vanaf 5 tekens.
   Getallen moeten kloppen; `5` en `vijf` zijn gelijk.
 

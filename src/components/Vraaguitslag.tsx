@@ -1,3 +1,4 @@
+import { Verst } from './Verst'
 import { margeVan, punten, type SpelData } from '../lib/spel'
 
 /** Goed of fout, direct nadat een vraag dichtgaat. Blijft staan tot de host verdergaat. */
@@ -20,6 +21,7 @@ export function Vraaguitslag({ data, spelerId }: { data: SpelData; spelerId: str
             : !goed && <p>Goed was: <b>{vraag.antwoorden[0]}</b></p>}
         </section>
       )}
+      <Verst data={data} spelerId={spelerId} />
       <p>Je hebt {punten(spelers.find((s) => s.id === spelerId)?.totaalscore ?? 0)}.</p>
       <p>{spel.status === 'ronde_nakijken'
         ? 'Dit was de laatste vraag van deze ronde. De stand komt eraan.'

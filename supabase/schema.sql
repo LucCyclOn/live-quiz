@@ -62,6 +62,7 @@ create table if not exists public.answers (
   tekst        text not null check (length(tekst) <= 200),  -- leeg = 'weet ik niet'
   ingediend_op timestamptz not null default clock_timestamp(),
   correct      boolean,                                     -- leeg zolang de vraag open is
+  afwijking    numeric,                                     -- inschattingsvraag: afstand tot het precieze antwoord
   unique (player_id, nummer),                               -- één antwoord per speler per vraag
   foreign key (game_id, nummer) references public.questions on delete cascade
 );
@@ -85,6 +86,7 @@ end $$;
 -- Database van vóór de marges bijwerken.
 alter table public.questions add column if not exists marge_van numeric,
                              add column if not exists marge_tot numeric;
+alter table public.answers add column if not exists afwijking numeric;
 
 -- ---------- Antwoordcontrole ----------
 
@@ -304,7 +306,10 @@ declare g public.games;
 begin
   select * into g from public.games where id = p_game;
   update public.answers a
-  set correct = a.tekst <> '' and (intern.is_goed(a.tekst, q.antwoorden) or intern.in_marge(a.tekst, q.marge_van, q.marge_tot))
+  set correct = a.tekst <> '' and (intern.is_goed(a.tekst, q.antwoorden) or intern.in_marge(a.tekst, q.marge_van, q.marge_tot)),
+      -- Het eerste antwoord is het precieze. Wie geen getal invult, krijgt geen afwijking.
+      afwijking = case when q.marge_van is not null
+                       then abs(intern.lees_getal(a.tekst) - intern.lees_getal(q.antwoorden[1])) end
   from public.questions q
   where a.game_id = g.id and a.nummer = g.huidige_vraag
     and q.game_id = g.id and q.nummer = g.huidige_vraag;

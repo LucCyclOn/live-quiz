@@ -176,6 +176,17 @@ describe('spelverloop en beveiliging', () => {
     expect(await scores()).toEqual({ Anna: 1, Bram: 0 })
     const [v] = await als(BRAM, 'select marge_van::int, marge_tot::int from questions where game_id = $1', [game.id])
     expect(v).toEqual({ marge_van: 95, marge_tot: 100 })
+    const afwijking = async () => (await als(ANNA, 'select afwijking::float from answers where game_id = $1 order by afwijking', [game.id])).map((a) => a.afwijking)
+    expect(await afwijking()).toEqual([4, 5])
+
+    ;[game] = await maak({ van: 95, tot: 100 })
+    await doeMee(ANNA, 'Anna')
+    await doeMee(BRAM, 'Bram')
+    await start(1)
+    await antwoord(ANNA, 1, 'negentig procent')
+    expect(await afwijking()).toEqual([null]) // open vraag verraadt niets
+    await antwoord(BRAM, 1, '')
+    expect(await afwijking()).toEqual([9, null])
   })
 
   test('deelnemen: opnieuw laden behoudt speler, namen zijn uniek', async () => {
@@ -196,6 +207,7 @@ describe('spelverloop en beveiliging', () => {
     expect((await zieAntwoorden(ANNA)).map((a) => [a.tekst, a.correct])).toEqual([['Parijs', null]])
     expect(await zieAntwoorden(BRAM)).toHaveLength(0)
     await antwoord(BRAM, 1, 'Lyon')
+    expect((await zieAntwoorden(ANNA)).map((a) => a.afwijking)).toEqual([null, null]) // geen marge
     expect(await stand()).toEqual(['ronde_actief', 2, false])
     expect(await zieVragen(ANNA)).toBe(1) // vraag 2 blijft geheim
     expect((await zieAntwoorden(BRAM)).map((a) => [a.tekst, a.correct])).toEqual([['Parijs', true], ['Lyon', false]])

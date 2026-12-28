@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Laden } from '../components/Laden'
 import { Nakijken } from '../components/Nakijken'
 import { Ranglijst } from '../components/Stand'
+import { Verst } from '../components/Verst'
 import { rpc, speelLink, useSpel } from '../lib/spel'
 import { foutmelding } from '../lib/supabase'
 
@@ -106,6 +107,8 @@ export function Host({ gameId }: { gameId: string }) {
           <button className="breed" disabled={bezig} onClick={() => doe('sluit_vraag', { p_nummer: spel.huidige_vraag })}>Sluit vraag {spel.huidige_vraag} nu</button>
         </section>
       )}
+
+      {(spel.status === 'ronde_nakijken' || (spel.status === 'ronde_actief' && !spel.vraag_open)) && <Verst data={data} />}
 
       {(spel.status === 'ronde_klaar' || spel.status === 'klaar') &&
         <section className="kaart"><h2>Stand</h2><Ranglijst spelers={spelers} /></section>}

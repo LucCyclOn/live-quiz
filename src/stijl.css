@@ -130,6 +130,8 @@ button.klein { min-height: 44px; font-size: 1rem; padding: .3rem .9rem; backgrou
 .oordeelkaart { background: #fff; color: var(--inkt); border-radius: 20px; padding: 1.5rem 1.25rem; display: grid; gap: .6rem; overflow-wrap: anywhere; }
 .oordeelkaart h1 { color: var(--rood); }
 .oordeelkaart.goed { background: var(--groen); } .oordeelkaart.goed h1 { color: var(--inkt); }
+.verst { color: var(--inkt); border: 4px solid var(--accent); overflow-wrap: anywhere; }
+.verst ul { list-style: none; margin: .4rem 0 0; padding: 0; }
 .vuurwerk { position: fixed; top: 0; left: 0; width: 100%; pointer-events: none; z-index: 1; }
 
 /* Tv: leesbaar vanaf de bank */
