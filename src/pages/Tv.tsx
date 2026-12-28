@@ -34,7 +34,7 @@ export function Tv({ gameId }: { gameId: string }) {
         <p>{ronde.naam}</p>
         <h1>Vraag {spel.vraag_open ? spel.huidige_vraag : spel.huidige_vraag - 1}</h1>
         <p>{spel.vraag_open ? 'Vul je antwoord in op je telefoon.' : 'Goed of fout? Kijk op je telefoon.'}</p>
-        <p>Later binnen? De code is <b className="geel">{spel.code}</b></p>
+        <p>Later binnen? De code is <b className="accent">{spel.code}</b></p>
       </main>
     )
   if (spel.status === 'ronde_nakijken')

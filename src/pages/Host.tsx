@@ -47,7 +47,7 @@ export function Host({ gameId }: { gameId: string }) {
     <main className="bediening">
       <header>
         <div>
-          <p>Bediening · code <b className="geel">{spel.code}</b></p>
+          <p>Bediening · code <b className="accent">{spel.code}</b></p>
           <h1>{{
             lobby: 'Wachten op spelers',
             ronde_actief: `${ronde?.naam}: vraag ${spel.vraag_open ? spel.huidige_vraag : spel.huidige_vraag - 1} ${spel.vraag_open ? 'is open' : 'is dicht'}`,
