@@ -25,10 +25,11 @@ button, .knop {
   border: 0; border-radius: 14px; background: var(--geel); color: var(--inkt); cursor: pointer;
   display: inline-grid; place-content: center; text-align: center; text-decoration: none;
 }
-button:hover:not(:disabled), .knop:hover { background: #ffdf70; }
+/* Hover alleen met een muis: op een touchscreen blijft hij na een tik hangen. */
+@media (hover: hover) and (pointer: fine) { button:hover:not(:disabled), .knop:hover { background: #ffdf70; } }
 button:disabled { background: #e6e1ee; color: #6b6280; cursor: not-allowed; }
 button.tweede, .knop.tweede { background: transparent; color: #fff; box-shadow: inset 0 0 0 2px #fff; }
-button.tweede:hover:not(:disabled), .knop.tweede:hover { background: rgb(255 255 255 / .12); }
+@media (hover: hover) and (pointer: fine) { button.tweede:hover:not(:disabled), .knop.tweede:hover { background: rgb(255 255 255 / .12); } }
 .kaart :focus-visible { outline-color: var(--paars); }
 a { color: inherit; }
 
@@ -95,7 +96,7 @@ progress::-moz-progress-bar { background: var(--geel); }
 .controle .goed { background: #e2f5e8; } .controle .fout { background: #fdeaee; }
 .oordeel { font-weight: 700; } .goed .oordeel { color: #14602f; } .fout .oordeel { color: var(--rood); }
 button.klein { min-height: 44px; font-size: 1rem; padding: .3rem .9rem; background: #fff; box-shadow: inset 0 0 0 2px var(--paars); width: 8rem; }
-button.klein:hover:not(:disabled) { background: #ece4fa; }
+@media (hover: hover) and (pointer: fine) { button.klein:hover:not(:disabled) { background: #ece4fa; } }
 
 /* Stand */
 .stand { list-style: none; padding: 0; display: grid; gap: .5rem; width: 100%; }
@@ -115,13 +116,14 @@ button.klein:hover:not(:disabled) { background: #ece4fa; }
 .boven { display: flex; justify-content: space-between; align-items: center; }
 .ronde-naam { color: var(--geel); font-weight: 700; }
 button.tekstknop { background: none; color: #fff; font-size: 1rem; font-weight: 600; min-height: 44px; padding: 0 .3rem; text-decoration: underline; }
-button.tekstknop:hover:not(:disabled) { background: none; }
+@media (hover: hover) and (pointer: fine) { button.tekstknop:hover:not(:disabled) { background: none; } }
 .status { min-height: 1.4em; font-size: .95rem; color: #d9cdf0; }
 .onder { margin-top: 1rem; } .onder a { display: inline-block; padding: .6rem 0; }
 .overzicht, .nabeschouwing { list-style: none; padding: 0; display: grid; gap: .5rem; }
 .overzicht button { width: 100%; grid-template-columns: 2.2rem 1fr; place-content: center stretch; text-align: left; background: #fff; font-size: 1.1rem; font-weight: 500; padding: .5rem 1rem; min-height: 54px; overflow-wrap: anywhere; }
+@media (hover: hover) and (pointer: fine) { .overzicht button:hover:not(:disabled) { background: #ece4fa; } }
 .overzicht button.open { background: #3a1d6e; color: #fff; }
-.overzicht button.open:hover:not(:disabled) { background: #4a2889; }
+@media (hover: hover) and (pointer: fine) { .overzicht button.open:hover:not(:disabled) { background: #4a2889; } }
 .nabeschouwing > li { background: #fff; color: var(--inkt); border-radius: 14px; padding: .8rem 1rem; overflow-wrap: anywhere; }
 .nabeschouwing .mijn { font-weight: 600; color: var(--rood); }
 .nabeschouwing .goed .mijn { color: #14602f; }
