@@ -127,6 +127,7 @@ button.tekstknop:hover:not(:disabled) { background: none; }
 .nabeschouwing .goed .mijn { color: #14602f; }
 .nabeschouwing summary { padding: .6rem 0; color: var(--paars); cursor: pointer; }
 .nabeschouwing details ul { list-style: none; padding: 0; }
+.vuurwerk { position: fixed; top: 0; left: 0; width: 100%; pointer-events: none; z-index: 1; }
 
 /* Tv: leesbaar vanaf de bank */
 .tv { font-size: clamp(1.1rem, 2vw, 2.4rem); display: grid; gap: 2vw; padding: 4vw; align-content: center; }

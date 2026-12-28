@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useAntwoorden } from '../lib/antwoorden'
 import type { SpelData } from '../lib/spel'
+import { vuurwerk } from '../lib/vuurwerk'
 
 export function Antwoordformulier({ data, ververs }: { data: SpelData; ververs: () => void }) {
   const { spel, antwoorden } = data
@@ -12,13 +13,21 @@ export function Antwoordformulier({ data, ververs }: { data: SpelData; ververs: 
   // Na herladen verder bij de eerste lege vraag; 0 = overzicht.
   const [nummer, setNummer] = useState(() => nummers.find((n) => !ingevuld(n)) ?? 0)
   const veld = useRef<HTMLInputElement>(null)
+  const ingediend = useRef({ ...teksten })
 
   function naar(n: number) {
     setNummer(n > ronde.tot ? 0 : n)
     veld.current?.focus() // toetsenbord blijft open
     window.scrollTo(0, 0)
   }
-  const verder = (e: FormEvent) => { e.preventDefault(); naar(nummer + 1) }
+  function verder(e: FormEvent) {
+    e.preventDefault()
+    // Alleen bij een nieuw of aangepast antwoord, niet bij doorbladeren.
+    const tekst = teksten[nummer]?.trim() ?? ''
+    if (tekst && tekst !== ingediend.current[nummer]?.trim()) vuurwerk()
+    ingediend.current[nummer] = tekst
+    naar(nummer + 1)
+  }
 
   const status = {
     leeg: '', bezig: 'Opslaan…', opgeslagen: 'Opgeslagen',
