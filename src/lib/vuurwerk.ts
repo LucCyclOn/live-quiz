@@ -27,10 +27,10 @@ export function vuurwerk() {
   doek.height = hoog * schaal
   doek.style.height = `${hoog}px`
 
-  const geel = getComputedStyle(document.documentElement).getPropertyValue('--geel').trim()
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
   const nu = performance.now()
   const kracht = Math.min(breed, hoog) * 0.6
-  const pijlen = [[0.25, 0.3, geel, 0], [0.75, 0.22, '#ff7aa8', 160], [0.5, 0.5, '#7fe3ff', 320]] as const
+  const pijlen = [[0.25, 0.3, accent, 0], [0.75, 0.22, '#ff7aa8', 160], [0.5, 0.5, '#7fe3ff', 320]] as const
   for (const [x, y, kleur, wacht] of pijlen)
     for (let i = 0; i < VONKEN; i++) {
       const hoek = (i / VONKEN) * 2 * Math.PI
