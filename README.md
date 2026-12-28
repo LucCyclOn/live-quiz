@@ -43,6 +43,20 @@ Hoeveel procent van de aarde is water? ; 71% [65-75]
 - Hoofdletters, accenten en leestekens tellen niet mee. Eén typefout mag bij antwoorden vanaf 5 tekens.
   Getallen moeten kloppen; `5` en `vijf` zijn gelijk.
 
+## Stemronde
+
+```
+# Who's most likely to [stemmen]
+Wie komt altijd te laat?
+Wie wordt als eerste beroemd?
+```
+
+- Zet `[stemmen]` achter de naam van de ronde en typ daaronder alleen de vragen, zonder antwoord.
+- Open je een vraag, dan zien de spelers alle namen, ook hun eigen naam. Een verstuurde stem staat vast.
+- Heeft iedereen gestemd, dan tonen de telefoons en de bediening wie de meeste stemmen kreeg, met de aantallen.
+  Die speler moet drinken; bij een gelijke stand iedereen met de meeste stemmen. Wie op wie stemde ziet niemand in de app, ook de host niet.
+- Een stemronde levert geen punten op. Wie op 'Niet wachten' staat, is niet te kiezen.
+
 ## Supabase instellen
 
 1. Maak een gratis project op [supabase.com](https://supabase.com), bij voorkeur in een Europese regio.

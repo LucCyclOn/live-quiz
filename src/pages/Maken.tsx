@@ -32,6 +32,7 @@ export function Maken() {
       const spel = await rpc<Spel>('maak_spel', {
         p_rondes: rondes.map((r) => ({
           naam: r.naam,
+          stemmen: r.stemmen,
           vragen: r.vragen.map(({ vraag, antwoorden, marge }) => ({ vraag, antwoorden, marge })),
         })),
       })
@@ -55,10 +56,11 @@ export function Maken() {
           Eén per regel, in de volgorde van je PowerPoint: <code>vraag ; antwoord</code>. Meer goede antwoorden? Zet er <code>/</code> tussen.
           Bij een inschattingsvraag zet je de marge erachter: <code>99% [95-100]</code> keurt alles van 95 t/m 100 goed.
           Een regel als <code># Muziek</code> begint een nieuwe ronde.
+          Laten stemmen op elkaar? Zet <code>[stemmen]</code> achter de naam van de ronde en typ daaronder alleen de vragen, zonder antwoord.
         </p>
         <textarea
           id="vragen" aria-describedby="uitleg" rows={14} spellCheck={false}
-          placeholder={'Hoofdstad van Frankrijk ; Parijs / Paris\nHoeveel poten heeft een spin? ; 8\nHoeveel procent van de aarde is water? ; 71% [65-75]'}
+          placeholder={'Hoofdstad van Frankrijk ; Parijs / Paris\nHoeveel poten heeft een spin? ; 8\nHoeveel procent van de aarde is water? ; 71% [65-75]\n# Who’s most likely to [stemmen]\nWie komt altijd te laat?'}
           value={concept.tekst}
           onChange={(e) => setConcept({ ...concept, tekst: e.target.value })}
         />
@@ -95,6 +97,7 @@ export function Maken() {
             <details key={i} className="ronde">
               <summary>
                 <b>{r.naam}</b>
+                {r.stemmen && <span>stemronde</span>}
                 <span>vraag {vragen.indexOf(r.vragen[0]) + 1} t/m {vragen.indexOf(r.vragen.at(-1)!) + 1}</span>
                 {letOp > 0 && <span className="let-op">{letOp} om te controleren</span>}
               </summary>
@@ -102,7 +105,7 @@ export function Maken() {
                 {r.vragen.map((v) => (
                   <li key={v.regel}>
                     {v.vraag}
-                    <span className="goede">{v.antwoorden.map((a) => <span key={a}>{a}</span>)}{v.marge && <span>marge: {toonMarge(v.marge)}</span>}</span>
+                    {!r.stemmen && <span className="goede">{v.antwoorden.map((a) => <span key={a}>{a}</span>)}{v.marge && <span>marge: {toonMarge(v.marge)}</span>}</span>}
                     {v.waarschuwing && <p className="let-op">Regel {v.regel}: {v.waarschuwing}</p>}
                   </li>
                 ))}

@@ -189,6 +189,42 @@ describe('spelverloop en beveiliging', () => {
     expect(await afwijking()).toEqual([9, null])
   })
 
+  test('stemronde: telt anoniem en zonder punten, en sluit als iedereen heeft gestemd', async () => {
+    ;[game] = await als(HOST, 'select * from maak_spel($1::jsonb)', [JSON.stringify([
+      { naam: 'Wie', stemmen: true, vragen: [{ vraag: 'Wie komt te laat?', antwoorden: [] }, { vraag: 'Wie zingt vals?' }] },
+      { vragen: [{ vraag: 'Vingers aan een hand', antwoorden: ['5'] }] },
+    ])])
+    expect(game.rondes).toEqual([{ naam: 'Wie', van: 1, tot: 2, stemmen: true }, { naam: 'Ronde 2', van: 3, tot: 3 }])
+    const [anna] = await doeMee(ANNA, 'Anna')
+    const [bram] = await doeMee(BRAM, 'Bram')
+    const uitslag = async (u: string) =>
+      (await als(u, 'select stemmen from questions where game_id = $1 and nummer < 3 order by nummer', [game.id])).map((v) => v.stemmen)
+
+    await start(1)
+    await expect(antwoord(ANNA, 1, 'Bram')).rejects.toThrow('Kies een speler')
+    await expect(antwoord(ANNA, 1, VREEMDE)).rejects.toThrow('Kies een speler')
+    await antwoord(ANNA, 1, bram.id)
+    await antwoord(ANNA, 1, anna.id) // een stem staat vast
+    expect(await uitslag(ANNA)).toEqual([])
+    expect((await zieAntwoorden(HOST)).map((a) => a.tekst)).toEqual(['']) // ook de host ziet geen keuze
+    await antwoord(BRAM, 1, bram.id) // op jezelf mag
+    expect(await stand()).toEqual(['ronde_actief', 2, false])
+    expect(await uitslag(ANNA)).toEqual([{ [bram.id]: 2 }])
+    expect((await zieAntwoorden(ANNA)).map((a) => [a.tekst, a.correct])).toEqual([['', null], ['', null]])
+    for (const u of [HOST, ANNA])
+      await expect(als(u, 'select * from intern.stemmen')).rejects.toThrow('permission denied')
+
+    await open(2)
+    await sluit(2)
+    expect(await uitslag(BRAM)).toEqual([{ [bram.id]: 2 }, {}])
+    await toon()
+    expect(await scores()).toEqual({ Anna: 0, Bram: 0 })
+    await start(2)
+    await antwoord(ANNA, 3, '5')
+    await antwoord(BRAM, 3, '4')
+    expect(await scores()).toEqual({ Anna: 1, Bram: 0 })
+  })
+
   test('deelnemen: opnieuw laden behoudt speler, namen zijn uniek', async () => {
     const [weer] = await doeMee(ANNA, 'Iets anders')
     expect(weer.naam).toBe('Anna')

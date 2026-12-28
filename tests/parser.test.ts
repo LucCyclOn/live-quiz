@@ -71,3 +71,15 @@ test('verdeelt in rondes, automatisch of met kopregels', () => {
   expect(vorm(['# Muziek', lijst[0], '#', lijst[1], lijst[2], '# Leeg'].join('\n'))).toEqual([['Muziek', 1], ['Ronde 2', 2]])
   expect(vorm('')).toEqual([])
 })
+
+test('stemronde: alleen vragen, zonder antwoord', () => {
+  const { rondes, fouten } = parseVragen("# Muziek\nBand? ; Queen\n# Who's most likely to [stemmen]\nWie komt te laat?\nWie wordt beroemd? ;\nWie lacht ; Anna\n# Slot\nVraag ; 1")
+  expect(fouten).toEqual([])
+  expect(rondes.map((r) => [r.naam, r.vragen.length, r.stemmen])).toEqual([
+    ['Muziek', 1, undefined], ["Who's most likely to", 3, true], ['Slot', 1, undefined]])
+  const v = rondes[1].vragen
+  expect(v[0]).toEqual({ regel: 4, vraag: 'Wie komt te laat?', antwoorden: [] })
+  expect(v[1].vraag).toBe('Wie wordt beroemd?')
+  expect(v[2].waarschuwing).toMatch(/hele regel/)
+  expect(parseVragen('# Stemmen\nWie komt te laat?').fouten[0].melding).toMatch(/\[stemmen\]/)
+})

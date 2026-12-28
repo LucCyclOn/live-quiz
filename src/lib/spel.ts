@@ -11,11 +11,15 @@ export interface Spel {
   /** De open of eerstvolgende vraag. Alle vragen met een lager nummer zijn dicht en nagekeken. */
   huidige_vraag: number
   vraag_open: boolean
-  rondes: { naam: string; van: number; tot: number }[]
+  rondes: { naam: string; van: number; tot: number; stemmen?: boolean }[]
   aangemaakt_op: string
 }
 export interface Speler { id: string; user_id: string; naam: string; totaalscore: number; wacht_op: boolean }
-export interface Vraagrij { nummer: number; vraagtekst: string; antwoorden: string[]; marge_van?: number | null; marge_tot?: number | null }
+export interface Vraagrij {
+  nummer: number; vraagtekst: string; antwoorden: string[]; marge_van?: number | null; marge_tot?: number | null
+  /** Alleen bij gesloten stemvragen: aantal stemmen per speler-id. */
+  stemmen?: Record<string, number> | null
+}
 export interface Antwoord {
   id: string; nummer: number; player_id: string; tekst: string; correct: boolean | null
   /** Alleen bij gesloten inschattingsvragen: afstand tot het precieze antwoord. */
@@ -145,6 +149,9 @@ export function ranglijst(spelers: Speler[]): (Speler & { plaats: number })[] {
   const op = [...spelers].sort((a, b) => b.totaalscore - a.totaalscore || a.naam.localeCompare(b.naam, 'nl'))
   return op.map((s) => ({ ...s, plaats: op.findIndex((x) => x.totaalscore === s.totaalscore) + 1 }))
 }
+
+/** Speelt het spel nu een ronde waarin spelers op elkaar stemmen? */
+export const isStemronde = (spel: Spel) => Boolean(spel.rondes[spel.huidige_ronde - 1]?.stemmen)
 
 /** '95 t/m 100', of leeg als alleen het precieze antwoord goed is. */
 export const margeVan = (v: Vraagrij) =>
