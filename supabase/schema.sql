@@ -23,12 +23,14 @@ create table if not exists public.games (
   status        text not null default 'lobby'
                 check (status in ('lobby', 'ronde_actief', 'ronde_nakijken', 'ronde_klaar', 'klaar')),
   huidige_ronde int  not null default 0,   -- 0 = nog niet begonnen
+  huidige_vraag int  not null default 0,   -- de open of eerstvolgende vraag; lagere nummers zijn dicht
+  vraag_open    boolean not null default false,
   rondes        jsonb not null,            -- [{"naam": "Ronde 1", "van": 1, "tot": 10}, ...]
   aangemaakt_op timestamptz not null default now()
 );
 create index if not exists games_host_idx on public.games (host_id);
 
--- Vraag en goede antwoorden. Spelers mogen deze rijen pas lezen na de uitslag van de ronde.
+-- Vraag en goede antwoorden. Spelers mogen een rij pas lezen als die vraag dicht is.
 create table if not exists public.questions (
   game_id    uuid not null references public.games on delete cascade,
   nummer     int  not null,
@@ -44,6 +46,7 @@ create table if not exists public.players (
   user_id        uuid not null,
   naam           text not null check (length(naam) between 1 and 20),
   totaalscore    int  not null default 0,
+  wacht_op       boolean not null default true,  -- telt mee voor 'iedereen heeft geantwoord'
   toegetreden_op timestamptz not null default now(),
   unique (game_id, user_id)
 );
@@ -54,13 +57,28 @@ create table if not exists public.answers (
   game_id      uuid not null,
   nummer       int  not null,
   player_id    uuid not null references public.players on delete cascade,
-  tekst        text not null check (length(tekst) <= 200),  -- leeg = antwoord gewist
+  tekst        text not null check (length(tekst) <= 200),  -- leeg = 'weet ik niet'
   ingediend_op timestamptz not null default clock_timestamp(),
-  correct      boolean,                                     -- leeg zolang de ronde open is
+  correct      boolean,                                     -- leeg zolang de vraag open is
   unique (player_id, nummer),                               -- één antwoord per speler per vraag
   foreign key (game_id, nummer) references public.questions on delete cascade
 );
 create index if not exists answers_game_idx on public.answers (game_id, nummer);
+
+-- Database van vóór het spelen per vraag bijwerken.
+alter table public.players add column if not exists wacht_op boolean not null default true;
+do $$ begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'games' and column_name = 'huidige_vraag') then
+    alter table public.games add column huidige_vraag int not null default 0,
+                             add column vraag_open boolean not null default false;
+    update public.games
+    set vraag_open = status = 'ronde_actief', huidige_vraag = case when status = 'ronde_actief'
+      then (rondes->(huidige_ronde - 1)->>'van')::int
+      else (rondes->(huidige_ronde - 1)->>'tot')::int + 1 end
+    where huidige_ronde > 0;
+  end if;
+end $$;
 
 -- ---------- Antwoordcontrole ----------
 
@@ -168,25 +186,21 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.players where game_id = p_game and user_id = (select auth.uid()))
 $$;
 
--- Host: altijd. Speler: pas als de host de uitslag van die ronde toont.
+-- Host: altijd. Speler: zodra de vraag dicht is.
 create or replace function intern.mag_uitslag_zien(p_game uuid, p_nummer int) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
-    select 1 from public.questions q join public.games g on g.id = q.game_id
-    where q.game_id = p_game and q.nummer = p_nummer
+    select 1 from public.games g
+    where g.id = p_game
       and (g.host_id = (select auth.uid())
-        or (intern.is_speler(g.id)
-            and (q.ronde < g.huidige_ronde
-              or (q.ronde = g.huidige_ronde and g.status in ('ronde_klaar', 'klaar')))))
+        or (p_nummer < g.huidige_vraag and intern.is_speler(g.id)))
   )
 $$;
 
--- Eigen antwoord tijdens de ronde. Niet tijdens het nakijken: dan staat 'correct' er al bij.
-create or replace function intern.is_eigen_open_antwoord(p_player uuid) returns boolean
+-- Het eigen antwoord mag altijd: 'correct' wordt pas ingevuld als de vraag dichtgaat.
+create or replace function intern.is_eigen_antwoord(p_player uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (
-    select 1 from public.players p join public.games g on g.id = p.game_id
-    where p.id = p_player and p.user_id = (select auth.uid()) and g.status = 'ronde_actief')
+  select exists (select 1 from public.players where id = p_player and user_id = (select auth.uid()))
 $$;
 
 alter table public.games     enable row level security;
@@ -211,7 +225,8 @@ create policy lezen on public.players for select to authenticated
 
 drop policy if exists lezen on public.answers;
 create policy lezen on public.answers for select to authenticated
-  using (intern.is_eigen_open_antwoord(player_id) or intern.mag_uitslag_zien(game_id, nummer));
+  using (intern.is_eigen_antwoord(player_id) or intern.mag_uitslag_zien(game_id, nummer));
+drop function if exists intern.is_eigen_open_antwoord(uuid);
 
 -- ---------- Spelacties (aan te roepen vanuit de app) ----------
 
@@ -229,18 +244,52 @@ begin
   return c;
 end $$;
 
--- 1 punt per goed antwoord; alleen rondes waarvan de uitslag getoond is tellen mee.
+-- 1 punt per goed antwoord; alleen vragen die dicht zijn tellen mee.
 create or replace function intern.herbereken_scores(p_game uuid) returns void
 language sql volatile set search_path = '' as $$
   update public.players p
   set totaalscore = (
     select count(*) from public.answers a
-    join public.questions q on q.game_id = a.game_id and q.nummer = a.nummer
     join public.games g on g.id = a.game_id
-    where a.player_id = p.id and a.correct
-      and (q.ronde < g.huidige_ronde or g.status in ('ronde_klaar', 'klaar')))
+    where a.player_id = p.id and a.correct and a.nummer < g.huidige_vraag)
   where p.game_id = p_game
 $$;
+
+-- Sluit de open vraag en kijkt hem na: iedereen ziet nu goed of fout. De host opent zelf de
+-- volgende vraag. Na de laatste vraag is de ronde dicht.
+-- Roep dit alleen aan met een slot op het spel.
+create or replace function intern.sluit_open_vraag(p_game uuid) returns void
+language plpgsql volatile set search_path = '' as $$
+declare g public.games;
+begin
+  select * into g from public.games where id = p_game;
+  update public.answers a
+  set correct = a.tekst <> '' and intern.is_goed(a.tekst, q.antwoorden)
+  from public.questions q
+  where a.game_id = g.id and a.nummer = g.huidige_vraag
+    and q.game_id = g.id and q.nummer = g.huidige_vraag;
+  update public.games
+  set huidige_vraag = g.huidige_vraag + 1, vraag_open = false,
+      status = case when g.huidige_vraag >= (g.rondes->(g.huidige_ronde - 1)->>'tot')::int
+                    then 'ronde_nakijken' else 'ronde_actief' end
+  where id = g.id;
+  perform intern.herbereken_scores(g.id);
+end $$;
+
+-- Sluit de open vraag als iedereen op wie we wachten heeft geantwoord.
+create or replace function intern.sluit_als_iedereen_klaar_is(p_game uuid) returns void
+language plpgsql volatile set search_path = '' as $$
+begin
+  if exists (
+      select 1 from public.answers a join public.games g on g.id = a.game_id
+      where g.id = p_game and g.vraag_open and a.nummer = g.huidige_vraag)
+    and not exists (
+      select 1 from public.players p join public.games g on g.id = p.game_id
+      where g.id = p_game and p.wacht_op and not exists (
+        select 1 from public.answers a where a.player_id = p.id and a.nummer = g.huidige_vraag)) then
+    perform intern.sluit_open_vraag(p_game);
+  end if;
+end $$;
 
 -- Haalt het spel op en zet het op slot; alleen voor de host.
 create or replace function intern.host_spel(p_game uuid) returns public.games
@@ -323,7 +372,7 @@ begin
   return p;
 end $$;
 
--- p_ronde voorkomt dat een dubbele klik een ronde overslaat.
+-- Opent meteen de eerste vraag. p_ronde voorkomt dat een dubbele klik een ronde overslaat.
 create or replace function public.start_ronde(p_game uuid, p_ronde int) returns public.games
 language plpgsql security definer set search_path = '' as $$
 declare g public.games := intern.host_spel(p_game);
@@ -333,11 +382,13 @@ begin
      or p_ronde > jsonb_array_length(g.rondes) then
     raise exception 'Deze ronde kan nu niet gestart worden.';
   end if;
-  update public.games set status = 'ronde_actief', huidige_ronde = p_ronde where id = g.id returning * into g;
+  update public.games set status = 'ronde_actief', huidige_ronde = p_ronde, vraag_open = true,
+    huidige_vraag = (g.rondes->(p_ronde - 1)->>'van')::int
+  where id = g.id returning * into g;
   return g;
 end $$;
 
--- Opslaan of aanpassen, zolang de ronde open is.
+-- Een antwoord staat meteen vast. Heeft iedereen geantwoord, dan sluit de vraag vanzelf.
 create or replace function public.geef_antwoord(p_game uuid, p_nummer int, p_tekst text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare g public.games; p public.players; v_tekst text := btrim(coalesce(p_tekst, ''));
@@ -346,43 +397,56 @@ begin
   if not found then raise exception 'Je doet niet mee aan dit spel.'; end if;
   if length(v_tekst) > 200 then raise exception 'Een antwoord is maximaal 200 tekens.'; end if;
 
-  -- Slot op het spel: opslaan en sluiten kunnen elkaar zo niet kruisen.
-  select * into g from public.games where id = p_game for share;
-  if g.status <> 'ronde_actief' or not exists (
-    select 1 from public.questions where game_id = g.id and nummer = p_nummer and ronde = g.huidige_ronde) then
-    raise exception 'Deze ronde is gesloten.';
+  -- Slot op het spel: de laatste twee antwoorden kunnen elkaar zo niet kruisen.
+  select * into g from public.games where id = p_game for update;
+  -- Opnieuw versturen na een haperende verbinding is onschadelijk.
+  if exists (select 1 from public.answers where player_id = p.id and nummer = p_nummer) then return; end if;
+  if not g.vraag_open or p_nummer is distinct from g.huidige_vraag then
+    raise exception 'Deze vraag is niet open.';
   end if;
 
-  insert into public.answers (game_id, nummer, player_id, tekst) values (g.id, p_nummer, p.id, v_tekst)
-  on conflict (player_id, nummer) do update set tekst = excluded.tekst, ingediend_op = clock_timestamp();
+  insert into public.answers (game_id, nummer, player_id, tekst) values (g.id, p_nummer, p.id, v_tekst);
+  -- Wie weer antwoordt, doet weer mee.
+  update public.players set wacht_op = true where id = p.id and not wacht_op;
+  perform intern.sluit_als_iedereen_klaar_is(g.id);
 end $$;
 
--- Sluit de ronde en kijkt automatisch na. Alleen de host ziet het resultaat.
-create or replace function public.sluit_ronde(p_game uuid, p_ronde int) returns public.games
+create or replace function public.open_vraag(p_game uuid, p_nummer int) returns public.games
 language plpgsql security definer set search_path = '' as $$
 declare g public.games := intern.host_spel(p_game);
 begin
-  if g.status <> 'ronde_actief' or g.huidige_ronde is distinct from p_ronde then return g; end if;
-  update public.answers a
-  set correct = a.tekst <> '' and intern.is_goed(a.tekst, q.antwoorden)
-  from public.questions q
-  where a.game_id = g.id and q.game_id = g.id and q.nummer = a.nummer and q.ronde = p_ronde;
-  update public.games set status = 'ronde_nakijken' where id = g.id returning * into g;
+  if g.status <> 'ronde_actief' or p_nummer is distinct from g.huidige_vraag then
+    raise exception 'Deze vraag kan nu niet open.';
+  end if;
+  update public.games set vraag_open = true where id = g.id returning * into g;
   return g;
 end $$;
 
--- Te vroeg gesloten? Kan zolang de uitslag nog niet getoond is.
-create or replace function public.heropen_ronde(p_game uuid) returns public.games
+-- Niet langer op antwoorden wachten. p_nummer voorkomt dat een dubbele klik een vraag overslaat.
+create or replace function public.sluit_vraag(p_game uuid, p_nummer int) returns public.games
 language plpgsql security definer set search_path = '' as $$
 declare g public.games := intern.host_spel(p_game);
 begin
-  if g.status <> 'ronde_nakijken' then raise exception 'Deze ronde kan niet meer open.'; end if;
-  update public.answers a set correct = null
-  from public.questions q
-  where a.game_id = g.id and q.game_id = g.id and q.nummer = a.nummer and q.ronde = g.huidige_ronde;
-  update public.games set status = 'ronde_actief' where id = g.id returning * into g;
+  if g.vraag_open and g.huidige_vraag = p_nummer then
+    perform intern.sluit_open_vraag(g.id);
+    select * into g from public.games where id = g.id;
+  end if;
   return g;
 end $$;
+
+-- Voor wie weg is: de quiz wacht niet meer op deze speler, tot die weer antwoordt.
+create or replace function public.wacht_op_speler(p_game uuid, p_speler uuid, p_wacht boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare g public.games := intern.host_spel(p_game);
+begin
+  if p_wacht is null then raise exception 'Kies wel of niet wachten.'; end if;
+  update public.players set wacht_op = p_wacht where id = p_speler and game_id = g.id;
+  perform intern.sluit_als_iedereen_klaar_is(g.id);
+end $$;
+
+-- Vervallen sinds het spelen per vraag.
+drop function if exists public.sluit_ronde(uuid, int);
+drop function if exists public.heropen_ronde(uuid);
 
 -- Meerdere tegelijk, zodat gelijke antwoorden in één keer goed- of afgekeurd worden.
 create or replace function public.beoordeel(p_game uuid, p_answers uuid[], p_correct boolean) returns void
@@ -400,7 +464,7 @@ language plpgsql security definer set search_path = '' as $$
 declare g public.games := intern.host_spel(p_game);
 begin
   if g.status = 'ronde_klaar' then return g; end if;
-  if g.status <> 'ronde_nakijken' then raise exception 'Sluit eerst de ronde.'; end if;
+  if g.status <> 'ronde_nakijken' then raise exception 'De ronde is nog bezig.'; end if;
   update public.games set status = 'ronde_klaar' where id = g.id returning * into g;
   perform intern.herbereken_scores(g.id);
   return g;
@@ -423,17 +487,17 @@ revoke all on schema intern from public;
 grant usage on schema intern to authenticated;
 grant execute on function
   intern.is_host(uuid), intern.is_speler(uuid),
-  intern.is_eigen_open_antwoord(uuid), intern.mag_uitslag_zien(uuid, int)
+  intern.is_eigen_antwoord(uuid), intern.mag_uitslag_zien(uuid, int)
   to authenticated;
 
 revoke all on function
   public.maak_spel(jsonb), public.doe_mee(text, text), public.start_ronde(uuid, int),
-  public.geef_antwoord(uuid, int, text), public.sluit_ronde(uuid, int), public.heropen_ronde(uuid),
+  public.geef_antwoord(uuid, int, text), public.open_vraag(uuid, int), public.sluit_vraag(uuid, int), public.wacht_op_speler(uuid, uuid, boolean),
   public.beoordeel(uuid, uuid[], boolean), public.toon_uitslag(uuid), public.rond_spel_af(uuid)
   from public, anon;
 grant execute on function
   public.maak_spel(jsonb), public.doe_mee(text, text), public.start_ronde(uuid, int),
-  public.geef_antwoord(uuid, int, text), public.sluit_ronde(uuid, int), public.heropen_ronde(uuid),
+  public.geef_antwoord(uuid, int, text), public.open_vraag(uuid, int), public.sluit_vraag(uuid, int), public.wacht_op_speler(uuid, uuid, boolean),
   public.beoordeel(uuid, uuid[], boolean), public.toon_uitslag(uuid), public.rond_spel_af(uuid)
   to authenticated;
 

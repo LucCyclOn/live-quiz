@@ -31,13 +31,14 @@ export function Tv({ gameId }: { gameId: string }) {
   if (spel.status === 'ronde_actief')
     return (
       <main className="tv midden">
-        <h1>{ronde.naam}</h1>
-        <p>Vraag {ronde.van} t/m {ronde.tot}. Vul je antwoorden in op je telefoon.</p>
+        <p>{ronde.naam}</p>
+        <h1>Vraag {spel.vraag_open ? spel.huidige_vraag : spel.huidige_vraag - 1}</h1>
+        <p>{spel.vraag_open ? 'Vul je antwoord in op je telefoon.' : 'Goed of fout? Kijk op je telefoon.'}</p>
         <p>Later binnen? De code is <b className="geel">{spel.code}</b></p>
       </main>
     )
   if (spel.status === 'ronde_nakijken')
-    return <main className="tv midden"><h1>Pen neer!</h1><p>De antwoorden van {ronde.naam} worden nagekeken.</p></main>
+    return <main className="tv midden"><h1>{ronde.naam} zit erop</h1><p>De stand komt eraan.</p></main>
   if (spel.status === 'ronde_klaar')
     return <main className="tv"><h1>Stand na {ronde.naam}</h1><Ranglijst spelers={spelers} /></main>
   return (

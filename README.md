@@ -8,10 +8,13 @@ Gemaakt met React, Vite, TypeScript en Supabase.
 
 1. Zet je vragen en antwoorden klaar op `#/host`, in dezelfde volgorde als je PowerPoint.
 2. Klik op **Open tv-scherm** en sleep dat venster naar de tv. Je vrienden scannen de QR-code.
-3. Start de ronde en ga naar je PowerPoint. Spelers gaan zelf naar de volgende vraag en kunnen
-   antwoorden aanpassen tot jij de ronde sluit.
-4. Klik op **Sluit de ronde**, controleer de foute antwoorden en klik op **Toon de uitslag**.
-5. Herhaal per ronde. Na de laatste ronde toon je het podium.
+3. Klik op **Start** (de eerste vraag gaat meteen open) en toon de vraag in je PowerPoint. Spelers sturen
+   één antwoord in; dat staat vast en ze kunnen niet vooruit.
+4. Heeft iedereen geantwoord, dan sluit de vraag vanzelf en ziet iedereen op de telefoon goed of fout.
+   Duurt het te lang, klik dan op **Sluit vraag nu**. Is iemand weg, klik dan op **Niet wachten**.
+5. Ga in PowerPoint naar de volgende vraag en klik in de bediening op **Open vraag 2**, enzovoort.
+   Een fout antwoord alsnog goedkeuren kan altijd; de speler ziet dat meteen.
+6. Klik na de laatste vraag van een ronde op **Toon de stand**. Na de laatste ronde toon je het podium.
 
 Gebruik in Windows **Win + P > Uitbreiden** (Mac: gebruik de tv als apart beeldscherm). Zo staan PowerPoint
 en het tv-scherm op de tv en blijft de bediening, met alle antwoorden, op je laptop.
@@ -39,6 +42,8 @@ Band van Highway to Hell ; AC\/DC
 2. Open **SQL Editor**, plak de inhoud van [`supabase/schema.sql`](supabase/schema.sql) en klik op **Run**.
 3. Zet bij **Authentication > Sign In / Providers** de optie **Anonymous sign-ins** aan.
 4. Zoek bij **Project Settings** de project-URL en de **publishable** (of **anon**) sleutel op.
+
+Komt er een nieuwe versie van `schema.sql`, voer hem dan opnieuw uit. Bestaande quizzen blijven staan.
 
 Gebruik nooit de `secret`- of `service_role`-sleutel. De publieke sleutel is zichtbaar in de browser;
 dat hoort zo, de RLS-regels beveiligen de gegevens.

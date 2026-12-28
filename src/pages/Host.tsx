@@ -17,6 +17,8 @@ export function Host({ gameId }: { gameId: string }) {
   const ronde = spel.rondes[spel.huidige_ronde - 1]
   const volgende = spel.rondes[spel.huidige_ronde]
 
+  const klaar = new Set(antwoorden.filter((a) => a.nummer === spel.huidige_vraag).map((a) => a.player_id))
+
   async function doe(functie: string, extra: Record<string, unknown> = {}) {
     setBezig(true)
     setActiefout('')
@@ -48,8 +50,8 @@ export function Host({ gameId }: { gameId: string }) {
           <p>Bediening · code <b className="geel">{spel.code}</b></p>
           <h1>{{
             lobby: 'Wachten op spelers',
-            ronde_actief: `${ronde?.naam} is bezig`,
-            ronde_nakijken: `${ronde?.naam} nakijken`,
+            ronde_actief: `${ronde?.naam}: vraag ${spel.vraag_open ? spel.huidige_vraag : spel.huidige_vraag - 1} ${spel.vraag_open ? 'is open' : 'is dicht'}`,
+            ronde_nakijken: `${ronde?.naam} zit erop`,
             ronde_klaar: `Uitslag na ${ronde?.naam}`,
             klaar: 'De quiz is afgelopen',
           }[spel.status]}</h1>
@@ -64,12 +66,10 @@ export function Host({ gameId }: { gameId: string }) {
           <button disabled={bezig || !spelers.length} onClick={startVolgende}>Start {volgende.naam}</button>
           <button className="tweede" onClick={kopieer}>{gekopieerd ? 'Link gekopieerd' : 'Kopieer link voor spelers'}</button>
         </>}
-        {spel.status === 'ronde_actief' &&
-          <button disabled={bezig} onClick={() => doe('sluit_ronde', { p_ronde: spel.huidige_ronde })}>Sluit de ronde</button>}
-        {spel.status === 'ronde_nakijken' && <>
-          <button disabled={bezig} onClick={() => doe('toon_uitslag')}>Toon de uitslag</button>
-          <button className="tweede" disabled={bezig} onClick={() => doe('heropen_ronde')}>Ronde weer openen</button>
-        </>}
+        {spel.status === 'ronde_actief' && !spel.vraag_open &&
+          <button disabled={bezig} onClick={() => doe('open_vraag', { p_nummer: spel.huidige_vraag })}>Open vraag {spel.huidige_vraag}</button>}
+        {spel.status === 'ronde_nakijken' &&
+          <button disabled={bezig} onClick={() => doe('toon_uitslag')}>Toon de stand</button>}
         {spel.status === 'ronde_klaar' && (volgende
           ? <button disabled={bezig} onClick={startVolgende}>Start {volgende.naam}</button>
           : <button disabled={bezig} onClick={() => doe('rond_spel_af')}>Toon het podium</button>)}
@@ -85,24 +85,32 @@ export function Host({ gameId }: { gameId: string }) {
         </section>
       )}
 
-      {spel.status === 'ronde_actief' && (
+      {spel.vraag_open && (
         <section className="kaart">
-          <h2>Ingevulde antwoorden</h2>
-          <p className="hulp">Ga nu naar je PowerPoint, vraag {ronde.van} t/m {ronde.tot}. Sluit de ronde als iedereen klaar is.</p>
-          <ul className="voortgang">
-            {spelers.map((s) => {
-              const totaal = ronde.tot - ronde.van + 1
-              const n = antwoorden.filter((a) => a.player_id === s.id && a.tekst).length
-              return <li key={s.id}><span>{s.naam}</span><progress aria-label={s.naam} max={totaal} value={n} /><b>{n} van {totaal}</b></li>
-            })}
+          <h2>{klaar.size} van {spelers.length} {spelers.length === 1 ? 'speler' : 'spelers'} klaar</h2>
+          <p className="hulp">De vraag sluit vanzelf als iedereen heeft geantwoord. Is iemand weg, wacht dan niet meer op die speler.</p>
+          <ul className="wachtlijst">
+            {spelers.map((s) => (
+              <li key={s.id}>
+                <span>{s.naam}</span>
+                <b className={klaar.has(s.id) ? 'klaar' : ''}>{klaar.has(s.id) ? '✓ Klaar' : s.wacht_op ? 'Nog bezig' : 'Doet even niet mee'}</b>
+                {!klaar.has(s.id) && (
+                  <button className="klein" disabled={bezig} onClick={() => doe('wacht_op_speler', { p_speler: s.id, p_wacht: !s.wacht_op })}>
+                    {s.wacht_op ? 'Niet wachten' : 'Weer wachten'}
+                  </button>
+                )}
+              </li>
+            ))}
           </ul>
+          {/* Niet op de plek van 'Open vraag': een klik net na het sluiten opent dan niet de volgende. */}
+          <button className="breed" disabled={bezig} onClick={() => doe('sluit_vraag', { p_nummer: spel.huidige_vraag })}>Sluit vraag {spel.huidige_vraag} nu</button>
         </section>
       )}
 
       {(spel.status === 'ronde_klaar' || spel.status === 'klaar') &&
         <section className="kaart"><h2>Stand</h2><Ranglijst spelers={spelers} /></section>}
 
-      {['ronde_nakijken', 'ronde_klaar', 'klaar'].includes(spel.status) &&
+      {spel.huidige_vraag > (ronde?.van ?? Infinity) &&
         <Nakijken key={spel.huidige_ronde} data={data} bezig={bezig}
           beoordeel={(ids, correct) => doe('beoordeel', { p_answers: ids, p_correct: correct })} />}
     </main>

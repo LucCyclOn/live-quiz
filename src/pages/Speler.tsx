@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Antwoordformulier } from '../components/Antwoordformulier'
 import { Laden } from '../components/Laden'
 import { Ranglijst, winnaars } from '../components/Stand'
+import { Vraaguitslag } from '../components/Vraaguitslag'
 import { mijnId, punten, ranglijst, rpc, useSpel, zoekSpel, type SpelData } from '../lib/spel'
 import { foutmelding } from '../lib/supabase'
 
@@ -78,13 +79,13 @@ function Spelen({ gameId, ik }: { gameId: string; ik: string }) {
   if (!data) return <Laden data={data} fout={fout} />
   const { spel, spelers } = data
   const speler = spelers.find((s) => s.user_id === ik)
-  const ronde = spel.rondes[spel.huidige_ronde - 1]
 
-  if (spel.status === 'ronde_actief') return <Antwoordformulier key={spel.huidige_ronde} data={data} ververs={ververs} />
   if (spel.status === 'lobby')
-    return <main className="telefoon midden"><h1>Je doet mee, {speler?.naam}</h1><p>Laat deze pagina open. De eerste ronde begint zodra de host start.</p></main>
-  if (spel.status === 'ronde_nakijken')
-    return <main className="telefoon midden"><h1>{ronde.naam} is gesloten</h1><p>Je antwoorden zijn binnen en worden nagekeken.</p></main>
+    return <main className="telefoon midden"><h1>Je doet mee, {speler?.naam}</h1><p>Laat deze pagina open. De eerste vraag verschijnt zodra de host start.</p></main>
+  if (spel.vraag_open)
+    return <Antwoordformulier key={spel.huidige_vraag} data={data} spelerId={speler?.id ?? ''} ververs={ververs} />
+  if (spel.status === 'ronde_actief' || spel.status === 'ronde_nakijken')
+    return <Vraaguitslag data={data} spelerId={speler?.id ?? ''} />
   return <Uitslag data={data} spelerId={speler?.id ?? ''} />
 }
 

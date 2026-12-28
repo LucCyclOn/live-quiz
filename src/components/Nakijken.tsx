@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Antwoord, SpelData } from '../lib/spel'
 
 interface Props {
@@ -9,11 +9,13 @@ interface Props {
 
 /** Antwoorden per vraag. Gelijke antwoorden staan bij elkaar en beoordeel je in één keer. */
 export function Nakijken({ data, beoordeel, bezig }: Props) {
-  // Wat bij het openen fout stond blijft in beeld, ook nadat je het goedkeurt.
-  const [teDoen] = useState(() => new Set(data.antwoorden.filter((a) => a.tekst && !a.correct).map((a) => a.nummer)))
+  const dicht = data.vragen.filter((v) => v.nummer < data.spel.huidige_vraag)
+  // Wat ooit fout stond blijft in beeld, ook nadat je het goedkeurt.
+  const teDoen = useRef(new Set<number>()).current
+  for (const a of data.antwoorden) if (a.tekst && a.correct === false) teDoen.add(a.nummer)
   const [alles, setAlles] = useState(false)
   const naam = new Map(data.spelers.map((s) => [s.id, s.naam]))
-  const vragen = data.vragen.filter((v) => alles || teDoen.has(v.nummer))
+  const vragen = dicht.filter((v) => alles || teDoen.has(v.nummer)).reverse() // nieuwste bovenaan
 
   return (
     <section className="kaart">
@@ -21,10 +23,11 @@ export function Nakijken({ data, beoordeel, bezig }: Props) {
         <h2>Antwoorden controleren</h2>
         <label className="rij">
           <input type="checkbox" checked={alles} onChange={(e) => setAlles(e.target.checked)} />
-          Toon alle vragen
+          Toon alle gesloten vragen
         </label>
       </div>
-      {!vragen.length && <p className="hulp">Geen foute antwoorden in deze ronde. Je kunt de uitslag tonen.</p>}
+      <p className="hulp">Spelers zien meteen goed of fout. Keur je iets alsnog goed, dan verandert dat ook op hun telefoon.</p>
+      {!vragen.length && <p className="hulp">Nog geen foute antwoorden in deze ronde.</p>}
       {vragen.map((v) => {
         const groepen = new Map<string, Antwoord[]>()
         for (const a of data.antwoorden)
