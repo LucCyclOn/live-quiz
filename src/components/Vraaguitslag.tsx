@@ -1,0 +1,26 @@
+import { punten, type SpelData } from '../lib/spel'
+
+/** Goed of fout, direct nadat een vraag dichtgaat. Blijft staan tot de host verdergaat. */
+export function Vraaguitslag({ data, spelerId }: { data: SpelData; spelerId: string }) {
+  const { spel, spelers, vragen, antwoorden } = data
+  const nummer = spel.huidige_vraag - 1
+  const vraag = vragen.find((v) => v.nummer === nummer)
+  const mijn = antwoorden.find((a) => a.nummer === nummer && a.player_id === spelerId)
+  const goed = Boolean(mijn?.correct)
+  return (
+    <main className="telefoon">
+      <p className="ronde-naam">{spel.rondes[spel.huidige_ronde - 1].naam} · vraag {nummer}</p>
+      {vraag && (
+        <section className={`oordeelkaart ${goed ? 'goed' : 'fout'}`} role="status">
+          <h1>{goed ? '✓ Goed!' : mijn?.tekst ? '✗ Fout' : 'Niet ingevuld'}</h1>
+          {mijn?.tekst && <p>Jouw antwoord: <b>{mijn.tekst}</b></p>}
+          {!goed && <p>Goed was: <b>{vraag.antwoorden[0]}</b></p>}
+        </section>
+      )}
+      <p>Je hebt {punten(spelers.find((s) => s.id === spelerId)?.totaalscore ?? 0)}.</p>
+      <p>{spel.status === 'ronde_nakijken'
+        ? 'Dit was de laatste vraag van deze ronde. De stand komt eraan.'
+        : `Vraag ${spel.huidige_vraag} verschijnt zodra de host hem opent.`}</p>
+    </main>
+  )
+}

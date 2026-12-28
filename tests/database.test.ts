@@ -82,7 +82,16 @@ describe('spelverloop en beveiliging', () => {
   let game: any
   const doeMee = (u: string, naam: string) => als(u, 'select * from doe_mee($1, $2)', [game.code, naam])
   const start = (n: number, u = HOST) => als(u, 'select * from start_ronde($1, $2)', [game.id, n])
-  const sluit = (n: number, u = HOST) => als(u, 'select * from sluit_ronde($1, $2)', [game.id, n])
+  const open = (n: number, u = HOST) => als(u, 'select * from open_vraag($1, $2)', [game.id, n])
+  const sluit = (n: number, u = HOST) => als(u, 'select * from sluit_vraag($1, $2)', [game.id, n])
+  const wachtOp = async (naam: string, wacht: boolean, u = HOST) => {
+    const [p] = await beheer('select id from players where game_id = $1 and naam = $2', [game.id, naam])
+    return als(u, 'select wacht_op_speler($1, $2, $3)', [game.id, p.id, wacht])
+  }
+  const stand = async () => {
+    const [g] = await als(ANNA, 'select status, huidige_vraag, vraag_open from games where id = $1', [game.id])
+    return [g.status, g.huidige_vraag, g.vraag_open]
+  }
   const toon = (u = HOST) => als(u, 'select * from toon_uitslag($1)', [game.id])
   const antwoord = (u: string, n: number, t: string) => als(u, 'select geef_antwoord($1, $2, $3)', [game.id, n, t])
   const zieAntwoorden = (u: string) => als(u, 'select * from answers where game_id = $1 order by nummer', [game.id])
@@ -125,25 +134,70 @@ describe('spelverloop en beveiliging', () => {
     await expect(als(VREEMDE, `select doe_mee('NOPE', 'X')`)).rejects.toThrow('bestaat niet')
   })
 
-  test('vragen, goede antwoorden en andermans antwoord pas zichtbaar bij de uitslag', async () => {
+  test('vraag sluit zodra iedereen heeft geantwoord; pas dan ziet iedereen goed of fout', async () => {
     expect(await zieVragen(HOST)).toBe(3)
     await start(1)
+    expect(await stand()).toEqual(['ronde_actief', 1, true])
     await antwoord(ANNA, 1, 'Parijs')
+    expect(await stand()).toEqual(['ronde_actief', 1, true])
     expect(await zieVragen(ANNA)).toBe(0)
-    expect(await zieAntwoorden(ANNA)).toHaveLength(1)
+    expect((await zieAntwoorden(ANNA)).map((a) => [a.tekst, a.correct])).toEqual([['Parijs', null]])
     expect(await zieAntwoorden(BRAM)).toHaveLength(0)
-    await sluit(1)
-    expect(await zieVragen(ANNA)).toBe(0)
-    expect(await zieAntwoorden(ANNA)).toHaveLength(0) // anders lekt 'correct' voor een heropening
-    expect(await scores()).toEqual({ Anna: 0, Bram: 0 })
-    await toon()
-    expect(await zieVragen(ANNA)).toBe(2)
-    expect(await zieAntwoorden(BRAM)).toHaveLength(1)
+    await antwoord(BRAM, 1, 'Lyon')
+    expect(await stand()).toEqual(['ronde_actief', 2, false])
+    expect(await zieVragen(ANNA)).toBe(1) // vraag 2 blijft geheim
+    expect((await zieAntwoorden(BRAM)).map((a) => [a.tekst, a.correct])).toEqual([['Parijs', true], ['Lyon', false]])
     expect(await scores()).toEqual({ Anna: 1, Bram: 0 })
-    await start(2)
-    expect(await zieVragen(ANNA)).toBe(2)
     for (const t of ['games', 'players', 'questions', 'answers'])
       expect(await als(VREEMDE, `select * from ${t}`)).toEqual([])
+  })
+
+  test('niemand kan vooruit: de host opent elke volgende vraag', async () => {
+    await start(1)
+    await expect(antwoord(ANNA, 2, 'Rome')).rejects.toThrow('niet open')
+    await expect(open(2)).rejects.toThrow('kan nu niet open')
+    await antwoord(ANNA, 1, 'Parijs')
+    await antwoord(BRAM, 1, '') // weet ik niet
+    await expect(antwoord(ANNA, 2, 'Rome')).rejects.toThrow('niet open')
+    await expect(open(2, ANNA)).rejects.toThrow('Alleen de host')
+    await open(2)
+    await open(2) // dubbele klik is onschadelijk
+    await antwoord(ANNA, 2, 'Rome')
+    await antwoord(BRAM, 2, 'Rome')
+    expect(await stand()).toEqual(['ronde_nakijken', 3, false])
+    expect(await zieVragen(ANNA)).toBe(2) // vraag 3 hoort bij de volgende ronde
+    await expect(open(3)).rejects.toThrow('kan nu niet open')
+    await toon()
+    await start(2)
+    expect(await stand()).toEqual(['ronde_actief', 3, true])
+  })
+
+  test('host sluit eerder; een dubbele klik slaat geen vraag over', async () => {
+    await start(1)
+    await expect(sluit(1, ANNA)).rejects.toThrow('Alleen de host')
+    await sluit(1)
+    await sluit(1)
+    expect(await stand()).toEqual(['ronde_actief', 2, false])
+    await expect(antwoord(BRAM, 1, 'Parijs')).rejects.toThrow('niet open')
+  })
+
+  test('niet wachten op wie weg is, tot die weer antwoordt', async () => {
+    await start(1)
+    await expect(wachtOp('Bram', false, ANNA)).rejects.toThrow('Alleen de host')
+    await wachtOp('Bram', false)
+    expect(await stand()).toEqual(['ronde_actief', 1, true]) // Anna is nog bezig
+    await antwoord(ANNA, 1, 'Parijs')
+    expect(await stand()).toEqual(['ronde_actief', 2, false])
+    await open(2)
+    await antwoord(BRAM, 2, 'Rome')
+    expect(await stand()).toEqual(['ronde_actief', 2, true])
+    await antwoord(ANNA, 2, 'Rome')
+    await toon()
+    await start(2)
+    await antwoord(ANNA, 3, '5')
+    expect(await stand()).toEqual(['ronde_actief', 3, true]) // op Bram wachten we weer
+    await wachtOp('Bram', false) // was de laatste: de vraag sluit meteen
+    expect(await stand()).toEqual(['ronde_nakijken', 4, false])
   })
 
   test('niemand kan rechtstreeks schrijven', async () => {
@@ -155,25 +209,15 @@ describe('spelverloop en beveiliging', () => {
     await expect(als(null, 'select * from games')).rejects.toThrow('permission denied')
   })
 
-  test('antwoord aanpassen kan alleen in de open ronde en blijft één rij', async () => {
-    await expect(antwoord(ANNA, 1, 'Parijs')).rejects.toThrow('gesloten')
+  test('een antwoord staat vast; opnieuw versturen is onschadelijk', async () => {
+    await expect(antwoord(ANNA, 1, 'Parijs')).rejects.toThrow('niet open')
     await start(1)
+    await expect(antwoord(VREEMDE, 1, 'Parijs')).rejects.toThrow('doet niet mee')
     await antwoord(ANNA, 1, 'Lyon')
     await antwoord(ANNA, 1, 'Parijs')
-    expect((await zieAntwoorden(ANNA)).map((a) => a.tekst)).toEqual(['Parijs'])
-    await expect(antwoord(ANNA, 3, '5')).rejects.toThrow('gesloten')
-    await expect(antwoord(VREEMDE, 1, 'Parijs')).rejects.toThrow('doet niet mee')
-    await sluit(1)
-    await expect(antwoord(BRAM, 1, 'Parijs')).rejects.toThrow('gesloten')
-  })
-
-  test('gewist antwoord is fout', async () => {
-    await start(1)
-    await antwoord(ANNA, 1, 'Parijs')
-    await antwoord(ANNA, 1, '  ')
-    await sluit(1)
-    await toon()
-    expect(await scores()).toEqual({ Anna: 0, Bram: 0 })
+    await antwoord(BRAM, 1, 'Parijs')
+    await antwoord(BRAM, 1, 'Parijs') // antwoord kwam aan, bevestiging niet
+    expect((await zieAntwoorden(HOST)).map((a) => a.tekst).sort()).toEqual(['Lyon', 'Parijs'])
   })
 
   test('alleen de host stuurt het spel, in de juiste volgorde', async () => {
@@ -181,40 +225,41 @@ describe('spelverloop en beveiliging', () => {
     await expect(start(2)).rejects.toThrow('kan nu niet')
     await start(1)
     await start(1) // dubbele klik is onschadelijk
-    await expect(sluit(1, ANNA)).rejects.toThrow('Alleen de host')
-    await expect(toon()).rejects.toThrow('Sluit eerst')
+    await expect(toon()).rejects.toThrow('nog bezig')
     await sluit(1)
+    await expect(start(2)).rejects.toThrow('kan nu niet')
+    await open(2)
+    await sluit(2)
     await expect(toon(ANNA)).rejects.toThrow('Alleen de host')
-    await als(HOST, 'select heropen_ronde($1)', [game.id])
-    await antwoord(BRAM, 2, 'Rome')
-    expect((await zieAntwoorden(BRAM))[0].correct).toBeNull()
-    await sluit(1)
     await toon()
-    await expect(als(HOST, 'select heropen_ronde($1)', [game.id])).rejects.toThrow('niet meer open')
     await expect(start(3)).rejects.toThrow('kan nu niet')
   })
 
-  test('handmatig beoordelen past de score direct aan; afronden', async () => {
+  test('alsnog goedkeuren werkt direct door in de score; afronden', async () => {
     const beoordeel = (u: string, ids: string[], goed: boolean) =>
       als(u, 'select beoordeel($1, $2, $3)', [game.id, ids, goed])
     await start(1)
     await antwoord(ANNA, 1, 'Lichtstad')
+    const ids = async () => (await zieAntwoorden(HOST)).filter((a) => a.nummer === 1).map((a) => a.id)
+    await beoordeel(HOST, await ids(), true) // open vraag: nog niets te beoordelen
+    expect((await zieAntwoorden(ANNA))[0].correct).toBeNull()
     await antwoord(BRAM, 1, 'lichtstad')
+    expect(await scores()).toEqual({ Anna: 0, Bram: 0 })
+    await expect(beoordeel(ANNA, await ids(), true)).rejects.toThrow('Alleen de host')
+    await beoordeel(HOST, await ids(), true)
+    expect(await scores()).toEqual({ Anna: 1, Bram: 1 })
+    await open(2)
     await antwoord(BRAM, 2, 'Rome')
-    const ids = (await zieAntwoorden(HOST)).filter((a) => a.nummer === 1).map((a) => a.id)
-    await sluit(1)
-    await expect(beoordeel(ANNA, ids, true)).rejects.toThrow('Alleen de host')
-    await beoordeel(HOST, ids, true)
-    expect(await scores()).toEqual({ Anna: 0, Bram: 0 }) // nog geheim
-    await toon()
+    await antwoord(ANNA, 2, '')
     expect(await scores()).toEqual({ Anna: 1, Bram: 2 })
-    await beoordeel(HOST, ids, false)
+    await beoordeel(HOST, await ids(), false)
     expect(await scores()).toEqual({ Anna: 0, Bram: 1 })
+    await toon()
 
     await start(2)
     await antwoord(ANNA, 3, 'vijf')
     await expect(als(HOST, 'select rond_spel_af($1)', [game.id])).rejects.toThrow('Toon eerst')
-    await sluit(2)
+    await sluit(3)
     await toon()
     const [g] = await als(HOST, 'select * from rond_spel_af($1)', [game.id])
     expect(g.status).toBe('klaar')

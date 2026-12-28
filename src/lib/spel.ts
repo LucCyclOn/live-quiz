@@ -7,10 +7,13 @@ export interface Spel {
   host_id: string
   status: 'lobby' | 'ronde_actief' | 'ronde_nakijken' | 'ronde_klaar' | 'klaar'
   huidige_ronde: number
+  /** De open of eerstvolgende vraag. Alle vragen met een lager nummer zijn dicht en nagekeken. */
+  huidige_vraag: number
+  vraag_open: boolean
   rondes: { naam: string; van: number; tot: number }[]
   aangemaakt_op: string
 }
-export interface Speler { id: string; user_id: string; naam: string; totaalscore: number }
+export interface Speler { id: string; user_id: string; naam: string; totaalscore: number; wacht_op: boolean }
 export interface Vraagrij { nummer: number; vraagtekst: string; antwoorden: string[] }
 export interface Antwoord { id: string; nummer: number; player_id: string; tekst: string; correct: boolean | null }
 
@@ -58,7 +61,7 @@ async function haalOp(gameId: string): Promise<SpelData | null> {
   if (!spel) return null
   const ronde = spel.rondes[spel.huidige_ronde - 1] ?? { van: 0, tot: 0 }
   const [s, v, a] = await Promise.all([
-    supabase.from('players').select('id,user_id,naam,totaalscore').eq('game_id', gameId).order('toegetreden_op'),
+    supabase.from('players').select('id,user_id,naam,totaalscore,wacht_op').eq('game_id', gameId).order('toegetreden_op'),
     supabase.from('questions').select('nummer,vraagtekst,antwoorden').eq('game_id', gameId)
       .gte('nummer', ronde.van).lte('nummer', ronde.tot).order('nummer'),
     supabase.from('answers').select('id,nummer,player_id,tekst,correct').eq('game_id', gameId)
