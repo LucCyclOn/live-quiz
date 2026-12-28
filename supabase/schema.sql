@@ -37,6 +37,8 @@ create table if not exists public.questions (
   ronde      int  not null,
   vraagtekst text not null check (length(vraagtekst) between 1 and 500),
   antwoorden text[] not null check (cardinality(antwoorden) between 1 and 20),
+  marge_van  numeric,  -- inschattingsvraag: elk getal van marge_van t/m marge_tot is ook goed
+  marge_tot  numeric,
   primary key (game_id, nummer)
 );
 
@@ -79,6 +81,10 @@ do $$ begin
     where huidige_ronde > 0;
   end if;
 end $$;
+
+-- Database van vóór de marges bijwerken.
+alter table public.questions add column if not exists marge_van numeric,
+                             add column if not exists marge_tot numeric;
 
 -- ---------- Antwoordcontrole ----------
 
@@ -174,6 +180,40 @@ begin
   return false;
 end $$;
 
+-- Voor inschattingsvragen: het ene getal in een antwoord als '95%', 'ongeveer 95 km' of '1,5 miljoen'.
+-- Leeg als er geen of meer dan één getal staat: '90 of 100' is geen inschatting.
+create or replace function intern.lees_getal(antwoord text) returns numeric
+language plpgsql immutable set search_path = '' as $$
+declare
+  s text := intern.normaliseer(regexp_replace(antwoord, '(?<=\d)\s(?=\d{3}(?!\d))', '', 'g')); -- 10 000
+  los text;
+  keer text;
+  gevonden text[];
+begin
+  if s ~ '\d' then
+    keer := substring(s from '\d ?(duizend|miljoen|miljard)\M');
+  else
+    -- 'vijf miljoen' is 5 keer een miljoen, maar 'ongeveer duizend' is gewoon 1000.
+    los := intern.met_cijfers(regexp_replace(s, ' (duizend|miljoen|miljard)\M', ''));
+    if los ~ '\d' then
+      keer := substring(s from ' (duizend|miljoen|miljard)\M');
+      s := los;
+    else
+      s := intern.met_cijfers(s);
+    end if;
+  end if;
+  -- Een cijfer dat aan een letter vastzit telt niet mee, zoals in 'km2'.
+  select array_agg(m[1]) into gevonden from regexp_matches(s, '(?<![a-z0-9.])(-?\d+(?:\.\d+)?)', 'g') as m;
+  if cardinality(gevonden) is distinct from 1 then return null; end if;
+  return gevonden[1]::numeric * case keer when 'duizend' then 1000 when 'miljoen' then 1000000
+                                          when 'miljard' then 1000000000 else 1 end;
+end $$;
+
+create or replace function intern.in_marge(antwoord text, van numeric, tot numeric) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(intern.lees_getal(antwoord) between van and tot, false)
+$$;
+
 -- ---------- Row Level Security ----------
 
 create or replace function intern.is_host(p_game uuid) returns boolean
@@ -264,7 +304,7 @@ declare g public.games;
 begin
   select * into g from public.games where id = p_game;
   update public.answers a
-  set correct = a.tekst <> '' and intern.is_goed(a.tekst, q.antwoorden)
+  set correct = a.tekst <> '' and (intern.is_goed(a.tekst, q.antwoorden) or intern.in_marge(a.tekst, q.marge_van, q.marge_tot))
   from public.questions q
   where a.game_id = g.id and a.nummer = g.huidige_vraag
     and q.game_id = g.id and q.nummer = g.huidige_vraag;
@@ -301,12 +341,12 @@ begin
   return g;
 end $$;
 
--- p_rondes: [{"naam": "Ronde 1", "vragen": [{"vraag": "...", "antwoorden": ["..."]}, ...]}, ...]
+-- p_rondes: [{"naam": "Ronde 1", "vragen": [{"vraag": "...", "antwoorden": ["..."], "marge": {"van": 95, "tot": 100}}, ...]}, ...]; marge is optioneel
 create or replace function public.maak_spel(p_rondes jsonb) returns public.games
 language plpgsql security definer set search_path = '' as $$
 declare
   g public.games;
-  r jsonb; v jsonb; aw text[];
+  r jsonb; v jsonb; aw text[]; m_van numeric; m_tot numeric;
   n int := 0; rn int := 0; van int;
   indeling jsonb := '[]';
 begin
@@ -333,7 +373,13 @@ begin
       select array_agg(btrim(x)) into aw
         from jsonb_array_elements_text(v->'antwoorden') as x where btrim(x) <> '';
       if aw is null then raise exception 'Vraag % heeft geen antwoord.', n; end if;
-      insert into public.questions values (g.id, n, rn, btrim(v->>'vraag'), aw);
+      m_van := (v->'marge'->>'van')::numeric;
+      m_tot := (v->'marge'->>'tot')::numeric;
+      if (m_van is null) <> (m_tot is null) or m_van > m_tot then
+        raise exception 'De marge van vraag % klopt niet.', n;
+      end if;
+      insert into public.questions (game_id, nummer, ronde, vraagtekst, antwoorden, marge_van, marge_tot)
+      values (g.id, n, rn, btrim(v->>'vraag'), aw, m_van, m_tot);
     end loop;
     indeling := indeling || jsonb_build_object(
       'naam', left(coalesce(nullif(btrim(r->>'naam'), ''), 'Ronde ' || rn), 60), 'van', van, 'tot', n);

@@ -1,10 +1,14 @@
 export const MAX_VRAGEN = 100
 export const STANDAARD_PER_RONDE = 10
 
+export interface Marge { van: number; tot: number }
+
 export interface Vraag {
   regel: number
   vraag: string
   antwoorden: string[]
+  /** Bij inschattingsvragen: elk getal van en tot en met deze grenzen is ook goed. */
+  marge?: Marge
   waarschuwing?: string
 }
 
@@ -34,8 +38,29 @@ function splits(tekst: string, teken: string): string[] {
 
 const schoon = (t: string) => t.replace(/\\([;/])/g, '$1').trim()
 
+// Blokhaken met een cijfer erin. Zo blijft een antwoord als `Help! [album]` gewoon tekst.
+const MARGE = /\[(?=[^\]]*\d)[^\]]*\]?/g
+const GRENZEN = /^\[\s*(?:€\s*)?(-?\d[\d.,]*)\s*%?\s*(?:-|–|—|t\/m|tot(?: en met)?)\s*(?:€\s*)?(-?\d[\d.,]*)\s*%?\s*\]$/i
+
+/** Leest getallen zoals schema.sql dat doet: `3,5` en `3.5` zijn gelijk, `10.000` is tienduizend. */
+function leesGetal(t: string): number {
+  // Geen lookbehind: daarop loopt de hele app vast op oudere iPhones.
+  const zonderPunten = /^-?0\./.test(t) ? t : t.replace(/\.(?=\d{3}(?!\d))/g, '')
+  return Number(zonderPunten.replace(',', '.'))
+}
+
+function leesMarge(t: string): Marge | null {
+  const [, van, tot] = GRENZEN.exec(t) ?? []
+  const marge = { van: leesGetal(van ?? ''), tot: leesGetal(tot ?? '') }
+  return van && tot && Number.isFinite(marge.van) && Number.isFinite(marge.tot) ? marge : null
+}
+
+const toonGetal = (n: number) => n.toLocaleString('nl-NL', { useGrouping: Math.abs(n) >= 10_000, maximumFractionDigits: 10 })
+export const toonMarge = (m: Marge) => `${toonGetal(m.van)} t/m ${toonGetal(m.tot)}`
+
 /**
  * Eén vraag per regel: `vraag ; antwoord / alternatief`.
+ * Bij een inschattingsvraag mag er een marge achter: `vraag ; 99% [95-100]`.
  * Een regel als `# Muziek` begint een ronde. Zonder zulke regels krijgt elke ronde `perRonde` vragen.
  */
 export function parseVragen(
@@ -59,12 +84,18 @@ export function parseVragen(
     const delen = splits(tekst, ';')
     if (delen.length < 2) return fout('Er ontbreekt een puntkomma tussen vraag en antwoord.')
 
-    const antwoordDeel = delen.pop()!
+    const metMarge = delen.pop()!
+    const marges = metMarge.match(MARGE) ?? []
+    const antwoordDeel = metMarge.replace(MARGE, ' ')
     const vraag = schoon(delen.join(';'))
     const antwoorden = [...new Set(splits(antwoordDeel, '/').map(schoon).filter(Boolean))]
 
     if (!vraag) return fout('De vraag is leeg.')
     if (!antwoorden.length) return fout('Het antwoord is leeg.')
+    if (marges.length > 1) return fout('Een vraag kan maar één marge hebben.')
+    const marge = marges[0] ? leesMarge(marges[0]) : undefined
+    if (marge === null) return fout('De marge klopt niet. Schrijf hem zo: 99% [95-100].')
+    if (marge && marge.van > marge.tot) return fout('De marge staat andersom. Zet het laagste getal eerst.')
     if (vraag.length > 500) return fout('De vraag is langer dan 500 tekens.')
     if (antwoorden.some((a) => a.length > 200)) return fout('Een antwoord is langer dan 200 tekens.')
     if (antwoorden.length > 20) return fout('Er zijn meer dan 20 goede antwoorden.')
@@ -77,9 +108,13 @@ export function parseVragen(
       waarschuwing = 'Er staan meerdere puntkomma’s. Alles na de laatste telt als antwoord.'
     else if (/[^\s\\]\/\S/.test(antwoordDeel.trim()))
       waarschuwing = `Dit telt als ${antwoorden.length} losse antwoorden. Is het er één? Typ dan \\/ in plaats van /.`
+    else if (marge) {
+      const precies = leesGetal(antwoorden[0].replace(/[€%\s]/g, ''))
+      if (precies < marge.van || precies > marge.tot) waarschuwing = 'Het antwoord zelf valt buiten de marge.'
+    }
 
     gezien.set(vraag.toLowerCase(), eerder ?? regel)
-    vragen.push({ regel, vraag, antwoorden, waarschuwing })
+    vragen.push({ regel, vraag, antwoorden, ...(marge && { marge }), waarschuwing })
   })
 
   // Vragen boven de eerste kop vormen hun eigen ronde.

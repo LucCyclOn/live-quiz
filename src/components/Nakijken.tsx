@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { Antwoord, SpelData } from '../lib/spel'
+import { margeVan, type Antwoord, type SpelData } from '../lib/spel'
 
 interface Props {
   data: SpelData
@@ -38,7 +38,7 @@ export function Nakijken({ data, beoordeel, bezig }: Props) {
         return (
           <article key={v.nummer} className="controle">
             <h3>{v.nummer}. {v.vraagtekst}</h3>
-            <p className="hulp">Goed: {v.antwoorden.join(' / ')}</p>
+            <p className="hulp">Goed: {v.antwoorden.join(' / ')}{margeVan(v) && ` (marge: ${margeVan(v)})`}</p>
             {!groepen.size && <p className="hulp">Niemand heeft geantwoord.</p>}
             <ul>
               {[...groepen.values()].map((g) => {

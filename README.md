@@ -28,11 +28,16 @@ Bedien het spel steeds in dezelfde browser: die onthoudt dat jij de host bent.
 Hoofdstad van Frankrijk ; Parijs / Paris
 # Muziek
 Band van Highway to Hell ; AC\/DC
+# Inschatten
+Hoeveel procent van de aarde is water? ; 71% [65-75]
 ```
 
 - Eén vraag per regel: `vraag ; antwoord`. Een regel met `#` begint een ronde. Zonder zulke regels
   verdeelt de app de vragen zelf, standaard 10 per ronde.
 - `/` scheidt meerdere goede antwoorden. Hoort de streep bij het antwoord, typ dan `\/`. Een puntkomma wordt `\;`.
+- Bij een inschattingsvraag zet je de marge tussen blokhaken achter het antwoord: `99% [95-100]`. Elk getal van
+  95 t/m 100 is dan goed, ook als `95%`, `95,5` of `ongeveer 96`. Twee getallen (`90 of 95`) is fout. Na het
+  sluiten zien spelers het precieze antwoord en de marge.
 - Hoofdletters, accenten en leestekens tellen niet mee. Eén typefout mag bij antwoorden vanaf 5 tekens.
   Getallen moeten kloppen; `5` en `vijf` zijn gelijk.
 

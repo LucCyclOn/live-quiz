@@ -3,7 +3,7 @@ import { Antwoordformulier } from '../components/Antwoordformulier'
 import { Laden } from '../components/Laden'
 import { Ranglijst, winnaars } from '../components/Stand'
 import { Vraaguitslag } from '../components/Vraaguitslag'
-import { mijnId, punten, ranglijst, rpc, useSpel, zoekSpel, type SpelData } from '../lib/spel'
+import { margeVan, mijnId, punten, ranglijst, rpc, useSpel, zoekSpel, type SpelData } from '../lib/spel'
 import { foutmelding } from '../lib/supabase'
 
 export function Begin() {
@@ -110,7 +110,9 @@ function Uitslag({ data, spelerId }: { data: SpelData; spelerId: string }) {
             <li key={v.nummer} className={mijn?.correct ? 'goed' : 'fout'}>
               <p><b>{v.nummer}. {v.vraagtekst}</b></p>
               <p className="mijn">{mijn?.correct ? '✓' : '✗'} {mijn?.tekst || 'Niet ingevuld'}</p>
-              {!mijn?.correct && <p>Goed was: <b>{v.antwoorden[0]}</b></p>}
+              {margeVan(v)
+                ? <p>Precies: <b>{v.antwoorden[0]}</b>. Goed was {margeVan(v)}.</p>
+                : !mijn?.correct && <p>Goed was: <b>{v.antwoorden[0]}</b></p>}
               {anderen.length > 0 && (
                 <details>
                   <summary>Antwoorden van anderen</summary>
