@@ -108,6 +108,8 @@ button.klein { min-height: 44px; font-size: 1rem; padding: .3rem .9rem; backgrou
 
 /* Telefoon */
 .telefoon { max-width: 560px; margin: 0 auto; display: grid; gap: 1rem; align-content: start; }
+/* Lucht bovenaan; op kleine schermen minder, zodat de knop boven het toetsenbord blijft. */
+.telefoon:not(.midden) { padding-top: clamp(3rem, 11vh, 6rem); }
 .telefoon.midden { align-content: center; }
 .telefoon form { display: grid; gap: .8rem; }
 .telefoon input { width: 100%; min-height: 64px; padding: .5rem 1rem; font-size: 1.4rem; border-color: transparent; }
