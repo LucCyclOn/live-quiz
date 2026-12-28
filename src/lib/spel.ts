@@ -16,7 +16,11 @@ export interface Spel {
 }
 export interface Speler { id: string; user_id: string; naam: string; totaalscore: number; wacht_op: boolean }
 export interface Vraagrij { nummer: number; vraagtekst: string; antwoorden: string[]; marge_van?: number | null; marge_tot?: number | null }
-export interface Antwoord { id: string; nummer: number; player_id: string; tekst: string; correct: boolean | null }
+export interface Antwoord {
+  id: string; nummer: number; player_id: string; tekst: string; correct: boolean | null
+  /** Alleen bij gesloten inschattingsvragen: afstand tot het precieze antwoord. */
+  afwijking?: number | null
+}
 
 export interface SpelData {
   spel: Spel
@@ -65,7 +69,7 @@ async function haalOp(gameId: string): Promise<SpelData | null> {
     supabase.from('players').select('id,user_id,naam,totaalscore,wacht_op').eq('game_id', gameId).order('toegetreden_op'),
     supabase.from('questions').select('*').eq('game_id', gameId)
       .gte('nummer', ronde.van).lte('nummer', ronde.tot).order('nummer'),
-    supabase.from('answers').select('id,nummer,player_id,tekst,correct').eq('game_id', gameId)
+    supabase.from('answers').select('*').eq('game_id', gameId)
       .gte('nummer', ronde.van).lte('nummer', ronde.tot).order('nummer'),
   ])
   const fout = s.error ?? v.error ?? a.error
