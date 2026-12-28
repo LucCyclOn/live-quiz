@@ -78,6 +78,41 @@ describe('antwoordcontrole', () => {
   })
 })
 
+describe('marge bij inschattingsvragen', () => {
+  test.each<[string, number, number, boolean]>([
+    ['95', 95, 100, true],
+    ['100%', 95, 100, true],
+    ['95,5', 95, 100, true],
+    ['95 procent', 95, 100, true],
+    ['ongeveer 96', 95, 100, true],
+    ['vijfennegentig', 95, 100, true],
+    ['94,9', 95, 100, false],
+    ['101', 95, 100, false],
+    ['geen idee', 95, 100, false],
+    ['', 95, 100, false],
+    ['90 of 96', 95, 100, false],
+    ['95-100', 95, 100, false],
+    ['96 is een gok', 95, 100, true],
+    ['300km2', 250, 350, true],
+    ['10 000', 9000, 11000, true],
+    ['10.000', 9000, 11000, true],
+    ['1,5 miljoen', 1000000, 2000000, true],
+    ['twee miljoen', 1000000, 2000000, true],
+    ['miljoen', 1000000, 2000000, true],
+    ['ongeveer duizend', 900, 1100, true],
+    ['5 miljoen', 1, 10, false],
+    ['-5', -10, -1, true],
+    ['5', -10, -1, false],
+  ])('%s binnen %d t/m %d is %s', async (antwoord, van, tot, verwacht) => {
+    const [r] = await beheer('select intern.in_marge($1, $2, $3) as goed', [antwoord, van, tot])
+    expect(r.goed).toBe(verwacht)
+  })
+
+  test('zonder marge keurt hij niets goed', async () => {
+    expect((await beheer(`select intern.in_marge('95', null, null) as goed`))[0].goed).toBe(false)
+  })
+})
+
 describe('spelverloop en beveiliging', () => {
   let game: any
   const doeMee = (u: string, naam: string) => als(u, 'select * from doe_mee($1, $2)', [game.code, naam])
@@ -124,6 +159,23 @@ describe('spelverloop en beveiliging', () => {
     await expect(als(HOST, `select maak_spel('[{"vragen":[]}]')`)).rejects.toThrow('geen vragen')
     await expect(als(HOST, `select maak_spel('[{"vragen":[{"vraag":"x","antwoorden":[" "]}]}]')`)).rejects.toThrow('geen antwoord')
     await expect(als(null, `select maak_spel('[]')`)).rejects.toThrow('permission denied')
+  })
+
+  test('antwoord binnen de marge levert een punt op; de marge blijft geheim tot de vraag dicht is', async () => {
+    const maak = (marge: unknown) => als(HOST, 'select * from maak_spel($1::jsonb)',
+      [JSON.stringify([{ vragen: [{ vraag: 'Hoeveel procent?', antwoorden: ['99%'], marge }] }])])
+    await expect(maak({ van: 95 })).rejects.toThrow('marge van vraag 1')
+    await expect(maak({ van: 100, tot: 95 })).rejects.toThrow('marge van vraag 1')
+    ;[game] = await maak({ van: 95, tot: 100 })
+    await doeMee(ANNA, 'Anna')
+    await doeMee(BRAM, 'Bram')
+    await start(1)
+    await antwoord(ANNA, 1, '95%')
+    expect(await zieVragen(ANNA)).toBe(0)
+    await antwoord(BRAM, 1, '94')
+    expect(await scores()).toEqual({ Anna: 1, Bram: 0 })
+    const [v] = await als(BRAM, 'select marge_van::int, marge_tot::int from questions where game_id = $1', [game.id])
+    expect(v).toEqual({ marge_van: 95, marge_tot: 100 })
   })
 
   test('deelnemen: opnieuw laden behoudt speler, namen zijn uniek', async () => {

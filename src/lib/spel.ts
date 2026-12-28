@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { toonMarge } from './parser'
 import { foutmelding, meldAan, supabase } from './supabase'
 
 export interface Spel {
@@ -14,7 +15,7 @@ export interface Spel {
   aangemaakt_op: string
 }
 export interface Speler { id: string; user_id: string; naam: string; totaalscore: number; wacht_op: boolean }
-export interface Vraagrij { nummer: number; vraagtekst: string; antwoorden: string[] }
+export interface Vraagrij { nummer: number; vraagtekst: string; antwoorden: string[]; marge_van?: number | null; marge_tot?: number | null }
 export interface Antwoord { id: string; nummer: number; player_id: string; tekst: string; correct: boolean | null }
 
 export interface SpelData {
@@ -62,7 +63,7 @@ async function haalOp(gameId: string): Promise<SpelData | null> {
   const ronde = spel.rondes[spel.huidige_ronde - 1] ?? { van: 0, tot: 0 }
   const [s, v, a] = await Promise.all([
     supabase.from('players').select('id,user_id,naam,totaalscore,wacht_op').eq('game_id', gameId).order('toegetreden_op'),
-    supabase.from('questions').select('nummer,vraagtekst,antwoorden').eq('game_id', gameId)
+    supabase.from('questions').select('*').eq('game_id', gameId)
       .gte('nummer', ronde.van).lte('nummer', ronde.tot).order('nummer'),
     supabase.from('answers').select('id,nummer,player_id,tekst,correct').eq('game_id', gameId)
       .gte('nummer', ronde.van).lte('nummer', ronde.tot).order('nummer'),
@@ -140,6 +141,10 @@ export function ranglijst(spelers: Speler[]): (Speler & { plaats: number })[] {
   const op = [...spelers].sort((a, b) => b.totaalscore - a.totaalscore || a.naam.localeCompare(b.naam, 'nl'))
   return op.map((s) => ({ ...s, plaats: op.findIndex((x) => x.totaalscore === s.totaalscore) + 1 }))
 }
+
+/** '95 t/m 100', of leeg als alleen het precieze antwoord goed is. */
+export const margeVan = (v: Vraagrij) =>
+  v.marge_van == null || v.marge_tot == null ? '' : toonMarge({ van: v.marge_van, tot: v.marge_tot })
 
 export const punten = (n: number) => `${n} ${n === 1 ? 'punt' : 'punten'}`
 export const speelLink = (code: string) => `${location.origin}${location.pathname}#/spel/${code}`

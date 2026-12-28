@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { parseVragen } from '../src/lib/parser'
+import { parseVragen, toonMarge } from '../src/lib/parser'
 
 test('leest vraag en meerdere antwoorden, slaat lege regels over', () => {
   const { vragen, fouten } = parseVragen('Hoofdstad van Frankrijk ; Parijs / Paris\r\n\n2+2? ; 4')
@@ -34,6 +34,27 @@ test('waarschuwt bij AC/DC zonder escape en bij dubbele vragen', () => {
   const { vragen } = parseVragen('Band? ; AC/DC\nband? ; Queen')
   expect(vragen[0].waarschuwing).toMatch(/losse antwoorden/)
   expect(vragen[1].waarschuwing).toMatch(/regel 1/)
+})
+
+test('leest de marge bij een inschattingsvraag', () => {
+  const lees = (a: string) => parseVragen(`Vraag ; ${a}`)
+  expect(lees('99% [95-100]').vragen).toEqual([{ regel: 1, vraag: 'Vraag', antwoorden: ['99%'], marge: { van: 95, tot: 100 } }])
+  for (const [a, van, tot] of [
+    ['99% [95% t/m 100%]', 95, 100], ['3,5 [3,25 – 4]', 3.25, 4], ['€ 12.000 [€ 10.000 - € 15.000]', 10000, 15000],
+    ['-5 [-10--1]', -10, -1], ['0.125 [0.100 tot 0.2]', 0.1, 0.2],
+  ] as const) {
+    expect(lees(a).vragen[0].marge, a).toEqual({ van, tot })
+    expect(lees(a).vragen[0].waarschuwing, a).toBeUndefined()
+  }
+  expect(lees('Help! [album]').vragen[0]).toMatchObject({ antwoorden: ['Help! [album]'] })
+  expect(lees('9 [95-100]').vragen[0].waarschuwing).toMatch(/buiten de marge/)
+  for (const kapot of ['99 [100-95]', '99 [95]', '99 [95-100', '[95-100]', '99 [1-2] / 98 [3-4]', '9 [1,2,3-4]'])
+    expect(lees(kapot).fouten, kapot).toHaveLength(1)
+})
+
+test('toont de marge zonder punt in jaartallen', () => {
+  expect(toonMarge({ van: 1940, tot: 1950 })).toBe('1940 t/m 1950')
+  expect(toonMarge({ van: 0.5, tot: 10000 })).toBe('0,5 t/m 10.000')
 })
 
 test('30 vragen, en maximaal 100', () => {
