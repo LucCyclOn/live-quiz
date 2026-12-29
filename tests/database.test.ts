@@ -173,6 +173,7 @@ describe('spelverloop en beveiliging', () => {
     await antwoord(ANNA, 1, '95%')
     expect(await zieVragen(ANNA)).toBe(0)
     await antwoord(BRAM, 1, '94')
+    await sluit(1)
     expect(await scores()).toEqual({ Anna: 1, Bram: 0 })
     const [v] = await als(BRAM, 'select marge_van::int, marge_tot::int from questions where game_id = $1', [game.id])
     expect(v).toEqual({ marge_van: 95, marge_tot: 100 })
@@ -186,10 +187,11 @@ describe('spelverloop en beveiliging', () => {
     await antwoord(ANNA, 1, 'negentig procent')
     expect(await afwijking()).toEqual([null]) // open vraag verraadt niets
     await antwoord(BRAM, 1, '')
+    await sluit(1)
     expect(await afwijking()).toEqual([9, null])
   })
 
-  test('stemronde: telt anoniem en zonder punten, en sluit als iedereen heeft gestemd', async () => {
+  test('stemronde: telt anoniem en zonder punten, tot de host de vraag sluit', async () => {
     ;[game] = await als(HOST, 'select * from maak_spel($1::jsonb)', [JSON.stringify([
       { naam: 'Wie', stemmen: true, vragen: [{ vraag: 'Wie komt te laat?', antwoorden: [] }, { vraag: 'Wie zingt vals?' }] },
       { vragen: [{ vraag: 'Vingers aan een hand', antwoorden: ['5'] }] },
@@ -208,6 +210,9 @@ describe('spelverloop en beveiliging', () => {
     expect(await uitslag(ANNA)).toEqual([])
     expect((await zieAntwoorden(HOST)).map((a) => a.tekst)).toEqual(['']) // ook de host ziet geen keuze
     await antwoord(BRAM, 1, bram.id) // op jezelf mag
+    expect(await stand()).toEqual(['ronde_actief', 1, true]) // iedereen stemde, toch nog open
+    expect(await uitslag(ANNA)).toEqual([])
+    await sluit(1)
     expect(await stand()).toEqual(['ronde_actief', 2, false])
     expect(await uitslag(ANNA)).toEqual([{ [bram.id]: 2 }])
     expect((await zieAntwoorden(ANNA)).map((a) => [a.tekst, a.correct])).toEqual([['', null], ['', null]])
@@ -222,6 +227,7 @@ describe('spelverloop en beveiliging', () => {
     await start(2)
     await antwoord(ANNA, 3, '5')
     await antwoord(BRAM, 3, '4')
+    await sluit(3)
     expect(await scores()).toEqual({ Anna: 1, Bram: 0 })
   })
 
@@ -238,10 +244,12 @@ describe('spelverloop en beveiliging', () => {
     await start(1)
     await antwoord(ANNA, 1, 'Rome')
     await antwoord(BRAM, 1, 'Rome')
+    await sluit(1)
     await toon()
     await start(2)
     await antwoord(ANNA, 2, '5')
     await antwoord(BRAM, 2, '4')
+    await sluit(2)
     expect(await scores()).toEqual({ Anna: 3, Bram: 1 })
     const fout = (await zieAntwoorden(HOST)).find((a) => a.tekst === '4')
     await als(HOST, 'select beoordeel($1, $2, true)', [game.id, [fout.id]])
@@ -256,7 +264,7 @@ describe('spelverloop en beveiliging', () => {
     await expect(als(VREEMDE, `select doe_mee('NOPE', 'X')`)).rejects.toThrow('bestaat niet')
   })
 
-  test('vraag sluit zodra iedereen heeft geantwoord; pas dan ziet iedereen goed of fout', async () => {
+  test('vraag blijft open als iedereen heeft geantwoord; pas als de host sluit ziet iedereen goed of fout', async () => {
     expect(await zieVragen(HOST)).toBe(3)
     await start(1)
     expect(await stand()).toEqual(['ronde_actief', 1, true])
@@ -266,6 +274,10 @@ describe('spelverloop en beveiliging', () => {
     expect((await zieAntwoorden(ANNA)).map((a) => [a.tekst, a.correct])).toEqual([['Parijs', null]])
     expect(await zieAntwoorden(BRAM)).toHaveLength(0)
     await antwoord(BRAM, 1, 'Lyon')
+    expect(await stand()).toEqual(['ronde_actief', 1, true])
+    expect(await zieVragen(ANNA)).toBe(0)
+    expect((await zieAntwoorden(ANNA)).map((a) => a.correct)).toEqual([null])
+    await sluit(1)
     expect((await zieAntwoorden(ANNA)).map((a) => a.afwijking)).toEqual([null, null]) // geen marge
     expect(await stand()).toEqual(['ronde_actief', 2, false])
     expect(await zieVragen(ANNA)).toBe(1) // vraag 2 blijft geheim
@@ -281,12 +293,14 @@ describe('spelverloop en beveiliging', () => {
     await expect(open(2)).rejects.toThrow('kan nu niet open')
     await antwoord(ANNA, 1, 'Parijs')
     await antwoord(BRAM, 1, '') // weet ik niet
+    await sluit(1)
     await expect(antwoord(ANNA, 2, 'Rome')).rejects.toThrow('niet open')
     await expect(open(2, ANNA)).rejects.toThrow('Alleen de host')
     await open(2)
     await open(2) // dubbele klik is onschadelijk
     await antwoord(ANNA, 2, 'Rome')
     await antwoord(BRAM, 2, 'Rome')
+    await sluit(2)
     expect(await stand()).toEqual(['ronde_nakijken', 3, false])
     expect(await zieVragen(ANNA)).toBe(2) // vraag 3 hoort bij de volgende ronde
     await expect(open(3)).rejects.toThrow('kan nu niet open')
@@ -295,7 +309,7 @@ describe('spelverloop en beveiliging', () => {
     expect(await stand()).toEqual(['ronde_actief', 3, true])
   })
 
-  test('host sluit eerder; een dubbele klik slaat geen vraag over', async () => {
+  test('host sluit voordat iedereen klaar is; een dubbele klik slaat geen vraag over', async () => {
     await start(1)
     await expect(sluit(1, ANNA)).rejects.toThrow('Alleen de host')
     await sluit(1)
@@ -304,23 +318,17 @@ describe('spelverloop en beveiliging', () => {
     await expect(antwoord(BRAM, 1, 'Parijs')).rejects.toThrow('niet open')
   })
 
-  test('niet wachten op wie weg is, tot die weer antwoordt', async () => {
+  test('wie weg is doet niet mee tot die weer antwoordt; de vraag blijft open', async () => {
+    const doetMee = async () => (await beheer(`select wacht_op from players where game_id = $1 and naam = 'Bram'`, [game.id]))[0].wacht_op
     await start(1)
     await expect(wachtOp('Bram', false, ANNA)).rejects.toThrow('Alleen de host')
-    await wachtOp('Bram', false)
-    expect(await stand()).toEqual(['ronde_actief', 1, true]) // Anna is nog bezig
     await antwoord(ANNA, 1, 'Parijs')
-    expect(await stand()).toEqual(['ronde_actief', 2, false])
-    await open(2)
-    await antwoord(BRAM, 2, 'Rome')
-    expect(await stand()).toEqual(['ronde_actief', 2, true])
-    await antwoord(ANNA, 2, 'Rome')
-    await toon()
-    await start(2)
-    await antwoord(ANNA, 3, '5')
-    expect(await stand()).toEqual(['ronde_actief', 3, true]) // op Bram wachten we weer
-    await wachtOp('Bram', false) // was de laatste: de vraag sluit meteen
-    expect(await stand()).toEqual(['ronde_nakijken', 4, false])
+    await wachtOp('Bram', false) // was de laatste
+    expect(await doetMee()).toBe(false)
+    expect(await stand()).toEqual(['ronde_actief', 1, true])
+    await antwoord(BRAM, 1, 'Rome')
+    expect(await doetMee()).toBe(true)
+    expect(await stand()).toEqual(['ronde_actief', 1, true])
   })
 
   test('wie als eerste goed antwoordt, deelt één slok uit', async () => {
@@ -333,6 +341,7 @@ describe('spelverloop en beveiliging', () => {
     await antwoord(BRAM, 1, 'Parijs')
     await expect(slok(BRAM, 1, anna)).rejects.toThrow('geen slok meer') // nog open: verraadt niets
     await antwoord(ANNA, 1, 'Parijs')
+    await sluit(1)
     await expect(slok(ANNA, 1, bram)).rejects.toThrow('als eerste')
     await expect(slok(VREEMDE, 1, bram)).rejects.toThrow('doet niet mee')
     await expect(slok(BRAM, 1, bram)).rejects.toThrow('Kies een andere')
@@ -349,6 +358,7 @@ describe('spelverloop en beveiliging', () => {
     await open(2)
     await antwoord(BRAM, 2, 'Milaan')
     await antwoord(ANNA, 2, 'Rome') // de eerste goede, niet de eerste
+    await sluit(2)
     await expect(slok(BRAM, 2, anna)).rejects.toThrow('als eerste')
     await slok(ANNA, 2, bram) // ook na de laatste vraag van de ronde
     expect(await gegeven(2)).toEqual([[anna, bram]])
@@ -358,6 +368,7 @@ describe('spelverloop en beveiliging', () => {
     await start(1)
     await antwoord(ANNA, 1, 'Parijs')
     await antwoord(BRAM, 1, '')
+    await sluit(1)
     const [bram] = await beheer(`select id from players where game_id = $1 and naam = 'Bram'`, [game.id])
     const slok = () => als(ANNA, 'select geef_slok($1, 1, $2)', [game.id, bram.id])
     await beheer('update questions set marge_van = 1, marge_tot = 2 where game_id = $1 and nummer = 1', [game.id])
@@ -411,6 +422,7 @@ describe('spelverloop en beveiliging', () => {
     await beoordeel(HOST, await ids(), true) // open vraag: nog niets te beoordelen
     expect((await zieAntwoorden(ANNA))[0].correct).toBeNull()
     await antwoord(BRAM, 1, 'lichtstad')
+    await sluit(1)
     expect(await scores()).toEqual({ Anna: 0, Bram: 0 })
     await expect(beoordeel(ANNA, await ids(), true)).rejects.toThrow('Alleen de host')
     await beoordeel(HOST, await ids(), true)
@@ -418,6 +430,7 @@ describe('spelverloop en beveiliging', () => {
     await open(2)
     await antwoord(BRAM, 2, 'Rome')
     await antwoord(ANNA, 2, '')
+    await sluit(2)
     expect(await scores()).toEqual({ Anna: 1, Bram: 2 })
     await beoordeel(HOST, await ids(), false)
     expect(await scores()).toEqual({ Anna: 0, Bram: 1 })

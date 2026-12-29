@@ -93,7 +93,7 @@ export function Host({ gameId }: { gameId: string }) {
       {spel.vraag_open && (
         <section className="kaart">
           <h2>{klaar.size} van {spelers.length} {spelers.length === 1 ? 'speler' : 'spelers'} klaar</h2>
-          <p className="hulp">De vraag sluit vanzelf als iedereen heeft {stemmen ? 'gestemd' : 'geantwoord'}. Is iemand weg, wacht dan niet meer op die speler.</p>
+          <p className="hulp">De vraag blijft open tot jij hem sluit, ook als iedereen heeft {stemmen ? 'gestemd' : 'geantwoord'}. Is iemand weg, klik dan op 'Doet niet mee'.</p>
           <ul className="wachtlijst">
             {spelers.map((s) => (
               <li key={s.id}>
@@ -101,14 +101,14 @@ export function Host({ gameId }: { gameId: string }) {
                 <b className={klaar.has(s.id) ? 'klaar' : ''}>{klaar.has(s.id) ? '✓ Klaar' : s.wacht_op ? 'Nog bezig' : 'Doet even niet mee'}</b>
                 {!klaar.has(s.id) && (
                   <button className="klein" disabled={bezig} onClick={() => doe('wacht_op_speler', { p_speler: s.id, p_wacht: !s.wacht_op })}>
-                    {s.wacht_op ? 'Niet wachten' : 'Weer wachten'}
+                    {s.wacht_op ? 'Doet niet mee' : 'Doet weer mee'}
                   </button>
                 )}
               </li>
             ))}
           </ul>
           {/* Niet op de plek van 'Open vraag': een klik net na het sluiten opent dan niet de volgende. */}
-          <button className="breed" disabled={bezig} onClick={() => doe('sluit_vraag', { p_nummer: spel.huidige_vraag })}>Sluit vraag {spel.huidige_vraag} nu</button>
+          <button className="breed" disabled={bezig} onClick={() => doe('sluit_vraag', { p_nummer: spel.huidige_vraag })}>Sluit vraag {spel.huidige_vraag}</button>
         </section>
       )}
 

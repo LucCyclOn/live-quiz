@@ -67,7 +67,7 @@ export function Antwoordformulier({ data, spelerId, ververs }: Props) {
         {gekozen && <p>Je stemde op <b>{gekozen.naam}</b>. Dat ziet niemand anders.</p>}
         {fout && !opServer
           ? <p className="balk" role="alert">Geen verbinding. Laat deze pagina open, je stem wordt vanzelf verstuurd.</p>
-          : <p role="status">Zodra iedereen heeft gestemd, zie je wie de meeste stemmen kreeg.</p>}
+          : <p role="status">Zodra de host de vraag sluit, zie je wie de meeste stemmen kreeg.</p>}
       </main>
     )
 
@@ -99,7 +99,7 @@ export function Antwoordformulier({ data, spelerId, ververs }: Props) {
         <p>{antwoord ? <>Jouw antwoord: <b>{antwoord}</b></> : 'Je hebt geen antwoord ingevuld.'}</p>
         {fout && !opServer
           ? <p className="balk" role="alert">Geen verbinding. Laat deze pagina open, je antwoord wordt vanzelf verstuurd.</p>
-          : <p role="status">Zodra de vraag sluit, zie je of het goed is.</p>}
+          : <p role="status">Zodra de host de vraag sluit, zie je of het goed is.</p>}
       </main>
     )
 

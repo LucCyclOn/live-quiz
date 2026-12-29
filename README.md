@@ -10,8 +10,8 @@ Gemaakt met React, Vite, TypeScript en Supabase.
 2. Klik op **Open tv-scherm** en sleep dat venster naar de tv. Je vrienden scannen de QR-code.
 3. Klik op **Start** (de eerste vraag gaat meteen open) en toon de vraag in je PowerPoint. Spelers sturen
    één antwoord in; dat staat vast en ze kunnen niet vooruit.
-4. Heeft iedereen geantwoord, dan sluit de vraag vanzelf en ziet iedereen op de telefoon goed of fout.
-   Duurt het te lang, klik dan op **Sluit vraag nu**. Is iemand weg, klik dan op **Niet wachten**.
+4. In de bediening zie je wie er klaar is. De vraag blijft open tot jij op **Sluit vraag 1** klikt; dan ziet
+   iedereen op de telefoon goed of fout. Is iemand weg, klik dan op **Doet niet mee**.
 5. Ga in PowerPoint naar de volgende vraag en klik in de bediening op **Open vraag 2**, enzovoort.
    Een fout antwoord alsnog goedkeuren kan altijd; de speler ziet dat meteen.
 6. Klik na de laatste vraag van een ronde op **Toon de stand**. Na de laatste ronde toon je het podium.
@@ -63,9 +63,9 @@ Wie wordt als eerste beroemd?
 
 - Zet `[stemmen]` achter de naam van de ronde en typ daaronder alleen de vragen, zonder antwoord.
 - Open je een vraag, dan zien de spelers alle namen, ook hun eigen naam. Een verstuurde stem staat vast.
-- Heeft iedereen gestemd, dan tonen de telefoons en de bediening wie de meeste stemmen kreeg, met de aantallen.
+- Sluit jij de vraag, dan tonen de telefoons en de bediening wie de meeste stemmen kreeg, met de aantallen.
   Die speler moet drinken; bij een gelijke stand iedereen met de meeste stemmen. Wie op wie stemde ziet niemand in de app, ook de host niet.
-- Een stemronde levert geen punten op. Wie op 'Niet wachten' staat, is niet te kiezen.
+- Een stemronde levert geen punten op. Wie op 'Doet niet mee' staat, is niet te kiezen.
 
 ## Supabase instellen
 
