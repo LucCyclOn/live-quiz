@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { verstErnaast } from '../src/lib/verst'
 
 const verst = (...afwijkingen: (number | null)[]) =>
-  verstErnaast(afwijkingen.map((afwijking, i) => ({ id: `${i}`, nummer: 1, player_id: `${i}`, tekst: 'x', correct: false, afwijking })))
+  verstErnaast(afwijkingen.map((afwijking, i) => ({ id: `${i}`, nummer: 1, player_id: `${i}`, tekst: 'x', correct: false, afwijking, ingediend_op: '' })))
     .map((a) => a.id)
 
 test('vindt wie er het verst naast zit', () => {

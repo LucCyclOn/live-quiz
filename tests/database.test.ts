@@ -300,6 +300,50 @@ describe('spelverloop en beveiliging', () => {
     expect(await stand()).toEqual(['ronde_nakijken', 4, false])
   })
 
+  test('wie als eerste goed antwoordt, deelt één slok uit', async () => {
+    const id = async (naam: string) => (await beheer('select id from players where game_id = $1 and naam = $2', [game.id, naam]))[0].id
+    const anna = await id('Anna'), bram = await id('Bram')
+    const slok = (u: string, n: number, voor: string) => als(u, 'select geef_slok($1, $2, $3)', [game.id, n, voor])
+    const gegeven = async (n: number) => (await zieAntwoorden(ANNA)).filter((a) => a.nummer === n && a.slok_voor).map((a) => [a.player_id, a.slok_voor])
+
+    await start(1)
+    await antwoord(BRAM, 1, 'Parijs')
+    await expect(slok(BRAM, 1, anna)).rejects.toThrow('geen slok meer') // nog open: verraadt niets
+    await antwoord(ANNA, 1, 'Parijs')
+    await expect(slok(ANNA, 1, bram)).rejects.toThrow('als eerste')
+    await expect(slok(VREEMDE, 1, bram)).rejects.toThrow('doet niet mee')
+    await expect(slok(BRAM, 1, bram)).rejects.toThrow('Kies een andere')
+    await expect(slok(BRAM, 1, VREEMDE)).rejects.toThrow('Kies een andere')
+    await slok(BRAM, 1, anna)
+    await slok(BRAM, 1, anna) // dubbele tik is onschadelijk
+    expect(await gegeven(1)).toEqual([[bram, anna]])
+
+    // Alsnog afgekeurd na het uitdelen: er komt geen tweede slok.
+    const [b] = (await zieAntwoorden(HOST)).filter((a) => a.player_id === bram)
+    await als(HOST, 'select beoordeel($1, $2, false)', [game.id, [b.id]])
+    await expect(slok(ANNA, 1, bram)).rejects.toThrow('al een slok')
+
+    await open(2)
+    await antwoord(BRAM, 2, 'Milaan')
+    await antwoord(ANNA, 2, 'Rome') // de eerste goede, niet de eerste
+    await expect(slok(BRAM, 2, anna)).rejects.toThrow('als eerste')
+    await slok(ANNA, 2, bram) // ook na de laatste vraag van de ronde
+    expect(await gegeven(2)).toEqual([[anna, bram]])
+  })
+
+  test('geen slok uitdelen bij een inschattingsvraag of als de volgende vraag open is', async () => {
+    await start(1)
+    await antwoord(ANNA, 1, 'Parijs')
+    await antwoord(BRAM, 1, '')
+    const [bram] = await beheer(`select id from players where game_id = $1 and naam = 'Bram'`, [game.id])
+    const slok = () => als(ANNA, 'select geef_slok($1, 1, $2)', [game.id, bram.id])
+    await beheer('update questions set marge_van = 1, marge_tot = 2 where game_id = $1 and nummer = 1', [game.id])
+    await expect(slok()).rejects.toThrow('als eerste')
+    await beheer('update questions set marge_van = null, marge_tot = null where game_id = $1 and nummer = 1', [game.id])
+    await open(2)
+    await expect(slok()).rejects.toThrow('geen slok meer')
+  })
+
   test('niemand kan rechtstreeks schrijven', async () => {
     for (const u of [HOST, ANNA]) {
       await expect(als(u, 'update players set totaalscore = 9999')).rejects.toThrow('permission denied')

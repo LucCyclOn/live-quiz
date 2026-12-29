@@ -130,6 +130,14 @@ button.klein { min-height: 44px; font-size: 1rem; padding: .3rem .9rem; backgrou
 .oordeelkaart { background: #fff; color: var(--inkt); border-radius: 20px; padding: 1.5rem 1.25rem; display: grid; gap: .6rem; overflow-wrap: anywhere; }
 .oordeelkaart h1 { color: var(--rood); }
 .oordeelkaart.goed { background: var(--groen); } .oordeelkaart.goed h1 { color: var(--inkt); }
+/* De opvallende kaart voor wie zelf iets moet doen: uitdelen of drinken. */
+.slok { overflow-wrap: anywhere; }
+.slok.ik { background: var(--accent); }
+.slok .balk { margin-top: .8rem; }
+.slok .keuzes { margin-top: .8rem; }
+.slok .keuzes button { background: var(--nacht); color: #fff; overflow-wrap: anywhere; }
+.slok .keuzes button:disabled { opacity: .6; }
+.slok.ik :focus-visible { outline-color: var(--inkt); }
 .verst { color: var(--inkt); border: 4px solid var(--accent); overflow-wrap: anywhere; }
 .verst ul { list-style: none; margin: .4rem 0 0; padding: 0; }
 .stemuitslag { overflow-wrap: anywhere; }
