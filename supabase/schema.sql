@@ -25,7 +25,7 @@ create table if not exists public.games (
   huidige_ronde int  not null default 0,   -- 0 = nog niet begonnen
   huidige_vraag int  not null default 0,   -- de open of eerstvolgende vraag; lagere nummers zijn dicht
   vraag_open    boolean not null default false,
-  rondes        jsonb not null,            -- [{"naam": "Ronde 1", "van": 1, "tot": 10}, ...]; een stemronde heeft ook "stemmen": true
+  rondes        jsonb not null,            -- [{"naam": "Ronde 1", "van": 1, "tot": 10}, ...]; een stemronde heeft ook "stemmen": true, een ronde met meer punten per vraag "punten": 2
   aangemaakt_op timestamptz not null default now()
 );
 create index if not exists games_host_idx on public.games (host_id);
@@ -309,13 +309,14 @@ begin
   return c;
 end $$;
 
--- 1 punt per goed antwoord; alleen vragen die dicht zijn tellen mee.
+-- 1 punt per goed antwoord, of het aantal dat bij de ronde staat; alleen vragen die dicht zijn tellen mee.
 create or replace function intern.herbereken_scores(p_game uuid) returns void
 language sql volatile set search_path = '' as $$
   update public.players p
   set totaalscore = (
-    select count(*) from public.answers a
+    select coalesce(sum(coalesce((g.rondes->(q.ronde - 1)->>'punten')::int, 1)), 0) from public.answers a
     join public.games g on g.id = a.game_id
+    join public.questions q on q.game_id = a.game_id and q.nummer = a.nummer
     where a.player_id = p.id and a.correct and a.nummer < g.huidige_vraag)
   where p.game_id = p_game
 $$;
@@ -385,12 +386,13 @@ end $$;
 
 -- p_rondes: [{"naam": "Ronde 1", "vragen": [{"vraag": "...", "antwoorden": ["..."], "marge": {"van": 95, "tot": 100}}, ...]}, ...]; marge is optioneel
 -- Een stemronde heeft "stemmen": true; de vragen hebben dan geen antwoorden.
+-- "punten": 2 geeft 2 punten per goed antwoord in die ronde; zonder is het 1.
 create or replace function public.maak_spel(p_rondes jsonb) returns public.games
 language plpgsql security definer set search_path = '' as $$
 declare
   g public.games;
   r jsonb; v jsonb; aw text[]; m_van numeric; m_tot numeric;
-  n int := 0; rn int := 0; van int; stemronde boolean;
+  n int := 0; rn int := 0; van int; stemronde boolean; pt int;
   indeling jsonb := '[]';
 begin
   if auth.uid() is null then raise exception 'Je bent niet aangemeld.'; end if;
@@ -405,6 +407,8 @@ begin
     rn := rn + 1;
     van := n + 1;
     stemronde := coalesce((r->>'stemmen')::boolean, false);
+    pt := coalesce((r->>'punten')::int, 1);
+    if pt not between 1 and 10 then raise exception 'Een goed antwoord levert 1 tot 10 punten op.'; end if;
     if jsonb_typeof(r->'vragen') is distinct from 'array' or jsonb_array_length(r->'vragen') = 0 then
       raise exception 'Ronde % heeft geen vragen.', rn;
     end if;
@@ -432,7 +436,8 @@ begin
     end loop;
     indeling := indeling || (jsonb_build_object(
       'naam', left(coalesce(nullif(btrim(r->>'naam'), ''), 'Ronde ' || rn), 60), 'van', van, 'tot', n)
-      || case when stemronde then '{"stemmen": true}' else '{}' end::jsonb);
+      || case when stemronde then '{"stemmen": true}'::jsonb
+              when pt > 1 then jsonb_build_object('punten', pt) else '{}' end);
   end loop;
 
   update public.games set rondes = indeling where id = g.id returning * into g;

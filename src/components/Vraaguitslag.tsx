@@ -1,7 +1,7 @@
 import { Slok } from './Slok'
 import { Stemuitslag } from './Stemuitslag'
 import { Verst } from './Verst'
-import { isStemronde, margeVan, punten, type SpelData } from '../lib/spel'
+import { isStemronde, margeVan, punten, puntenPerVraag, type SpelData } from '../lib/spel'
 
 /** Goed of fout (of de stemmen), direct nadat een vraag dichtgaat. Blijft staan tot de host verdergaat. */
 export function Vraaguitslag({ data, spelerId, ververs }: { data: SpelData; spelerId: string; ververs: () => void }) {
@@ -19,6 +19,7 @@ export function Vraaguitslag({ data, spelerId, ververs }: { data: SpelData; spel
       {vraag && !stemmen && (
         <section className={`oordeelkaart ${goed ? 'goed' : 'fout'}`} role="status">
           <h1>{goed ? '✓ Goed!' : mijn?.tekst ? '✗ Fout' : 'Niet ingevuld'}</h1>
+          {goed && puntenPerVraag(spel) > 1 && <p><b>+{punten(puntenPerVraag(spel))}</b></p>}
           {mijn?.tekst && <p>Jouw antwoord: <b>{mijn.tekst}</b></p>}
           {marge
             ? <p>Precies: <b>{vraag.antwoorden[0]}</b>. Goed was {marge}.</p>

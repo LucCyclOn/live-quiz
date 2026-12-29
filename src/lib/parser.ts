@@ -17,6 +17,8 @@ export interface Ronde {
   vragen: Vraag[]
   /** Spelers stemmen op elkaar; de vragen hebben geen antwoord. */
   stemmen?: true
+  /** Punten per goed antwoord; zonder is het 1. */
+  punten?: number
 }
 
 export interface Fout {
@@ -41,6 +43,7 @@ function splits(tekst: string, teken: string): string[] {
 const schoon = (t: string) => t.replace(/\\([;/])/g, '$1').trim()
 
 const STEMMEN = /\[\s*stem(?:men|ronde)?\s*\]/i
+const PUNTEN = /\[\s*(\d+)\s*(?:punt(?:en)?|pt)\s*\]/i
 
 // Blokhaken met een cijfer erin. Zo blijft een antwoord als `Help! [album]` gewoon tekst.
 const MARGE = /\[(?=[^\]]*\d)[^\]]*\]?/g
@@ -66,6 +69,7 @@ export const toonMarge = (m: Marge) => `${toonGetal(m.van)} t/m ${toonGetal(m.to
  * Eén vraag per regel: `vraag ; antwoord / alternatief`.
  * Bij een inschattingsvraag mag er een marge achter: `vraag ; 99% [95-100]`.
  * Een regel als `# Muziek` begint een ronde. Zonder zulke regels krijgt elke ronde `perRonde` vragen.
+ * Na `# Muziek [2 punten]` levert elk goed antwoord in die ronde 2 punten op.
  * Na `# Who's most likely to [stemmen]` is elke regel een vraag waarbij spelers op elkaar stemmen.
  */
 export function parseVragen(
@@ -74,15 +78,18 @@ export function parseVragen(
 ): { vragen: Vraag[]; rondes: Ronde[]; fouten: Fout[] } {
   const vragen: Vraag[] = []
   const fouten: Fout[] = []
-  const koppen: { naam: string; vanaf: number; stemmen?: true }[] = []
+  const koppen: { naam: string; vanaf: number; stemmen?: true; punten?: number }[] = []
   const gezien = new Map<string, number>()
 
   invoer.split(/\r?\n/).forEach((tekst, i) => {
     const regel = i + 1
     if (!tekst.trim()) return
     if (/^\s*#/.test(tekst)) {
-      const naam = tekst.replace(/^[\s#]+/, '').replace(STEMMEN, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
-      koppen.push({ naam, vanaf: vragen.length, ...(STEMMEN.test(tekst) && { stemmen: true as const }) })
+      const punten = Number(PUNTEN.exec(tekst)?.[1] ?? 1)
+      const stemmen = STEMMEN.test(tekst)
+      if (punten < 1 || punten > 10) fouten.push({ regel, tekst: tekst.trim(), melding: 'Een goed antwoord levert 1 tot 10 punten op.' })
+      const naam = tekst.replace(/^[\s#]+/, '').replace(STEMMEN, ' ').replace(PUNTEN, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
+      koppen.push({ naam, vanaf: vragen.length, ...(stemmen && { stemmen: true as const }), ...(!stemmen && punten > 1 && punten <= 10 && { punten }) })
       return
     }
     const fout = (melding: string) => fouten.push({ regel, tekst: tekst.trim(), melding })
@@ -141,10 +148,10 @@ export function parseVragen(
 
   // Vragen boven de eerste kop vormen hun eigen ronde.
   const grenzen = koppen.length
-    ? [{ naam: '', vanaf: 0, stemmen: undefined }, ...koppen]
-    : Array.from({ length: Math.ceil(vragen.length / perRonde) }, (_, i) => ({ naam: '', vanaf: i * perRonde, stemmen: undefined }))
+    ? [{ naam: '', vanaf: 0, stemmen: undefined, punten: undefined }, ...koppen]
+    : Array.from({ length: Math.ceil(vragen.length / perRonde) }, (_, i) => ({ naam: '', vanaf: i * perRonde, stemmen: undefined, punten: undefined }))
   const rondes = grenzen
-    .map((g, i) => ({ naam: g.naam, vragen: vragen.slice(g.vanaf, grenzen[i + 1]?.vanaf), ...(g.stemmen && { stemmen: g.stemmen }) }))
+    .map((g, i) => ({ naam: g.naam, vragen: vragen.slice(g.vanaf, grenzen[i + 1]?.vanaf), ...(g.stemmen && { stemmen: g.stemmen }), ...(g.punten && { punten: g.punten }) }))
     .filter((r) => r.vragen.length)
     .map((r, i) => ({ ...r, naam: r.naam || `Ronde ${i + 1}` }))
 

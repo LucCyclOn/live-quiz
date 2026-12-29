@@ -11,7 +11,7 @@ export interface Spel {
   /** De open of eerstvolgende vraag. Alle vragen met een lager nummer zijn dicht en nagekeken. */
   huidige_vraag: number
   vraag_open: boolean
-  rondes: { naam: string; van: number; tot: number; stemmen?: boolean }[]
+  rondes: { naam: string; van: number; tot: number; stemmen?: boolean; punten?: number }[]
   aangemaakt_op: string
 }
 export interface Speler { id: string; user_id: string; naam: string; totaalscore: number; wacht_op: boolean }
@@ -155,6 +155,9 @@ export function ranglijst(spelers: Speler[]): (Speler & { plaats: number })[] {
 
 /** Speelt het spel nu een ronde waarin spelers op elkaar stemmen? */
 export const isStemronde = (spel: Spel) => Boolean(spel.rondes[spel.huidige_ronde - 1]?.stemmen)
+
+/** Punten per goed antwoord in de huidige ronde. */
+export const puntenPerVraag = (spel: Spel) => spel.rondes[spel.huidige_ronde - 1]?.punten ?? 1
 
 /** '95 t/m 100', of leeg als alleen het precieze antwoord goed is. */
 export const margeVan = (v: Vraagrij) =>

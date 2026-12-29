@@ -34,6 +34,8 @@ Hoeveel procent van de aarde is water? ; 71% [65-75]
 
 - Eén vraag per regel: `vraag ; antwoord`. Een regel met `#` begint een ronde. Zonder zulke regels
   verdeelt de app de vragen zelf, standaard 10 per ronde.
+- Zet `[2 punten]` achter de naam van een ronde, zoals `# AI slop [2 punten]`, en elk goed antwoord in die ronde
+  levert 2 punten op. Zonder toevoeging is het 1 punt. Het maximum is 10.
 - `/` scheidt meerdere goede antwoorden. Hoort de streep bij het antwoord, typ dan `\/`. Een puntkomma wordt `\;`.
 - Bij een inschattingsvraag zet je de marge tussen blokhaken achter het antwoord: `99% [95-100]`. Elk getal van
   95 t/m 100 is dan goed, ook als `95%`, `95,5` of `ongeveer 96`. Twee getallen (`90 of 95`) is fout. Na het

@@ -83,3 +83,10 @@ test('stemronde: alleen vragen, zonder antwoord', () => {
   expect(v[2].waarschuwing).toMatch(/hele regel/)
   expect(parseVragen('# Stemmen\nWie komt te laat?').fouten[0].melding).toMatch(/\[stemmen\]/)
 })
+
+test('punten per ronde staan achter de naam', () => {
+  const { rondes, fouten } = parseVragen('# Muziek\nBand? ; Queen\n# Ronde 3: AI slop [2 punten]\nEcht of AI? ; AI\n# Slot [1 punt]\nVraag ; 1')
+  expect(fouten).toEqual([])
+  expect(rondes.map((r) => [r.naam, r.punten])).toEqual([['Muziek', undefined], ['Ronde 3: AI slop', 2], ['Slot', undefined]])
+  expect(parseVragen('# AI [0 punten]\nEcht of AI? ; AI').fouten[0]).toMatchObject({ regel: 1, melding: expect.stringMatching(/1 tot 10 punten/) })
+})

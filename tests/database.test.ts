@@ -225,6 +225,29 @@ describe('spelverloop en beveiliging', () => {
     expect(await scores()).toEqual({ Anna: 1, Bram: 0 })
   })
 
+  test('ronde met 2 punten per goed antwoord telt dubbel, andere rondes niet', async () => {
+    const maak = (punten: number) => als(HOST, 'select * from maak_spel($1::jsonb)', [JSON.stringify([
+      { naam: 'Gewoon', vragen: [{ vraag: 'Hoofdstad van Italië', antwoorden: ['Rome'] }] },
+      { naam: 'AI slop', punten, vragen: [{ vraag: 'Vingers aan een hand', antwoorden: ['5'] }] },
+    ])])
+    await expect(maak(0)).rejects.toThrow('1 tot 10 punten')
+    ;[game] = await maak(2)
+    expect(game.rondes).toEqual([{ naam: 'Gewoon', van: 1, tot: 1 }, { naam: 'AI slop', van: 2, tot: 2, punten: 2 }])
+    await doeMee(ANNA, 'Anna')
+    await doeMee(BRAM, 'Bram')
+    await start(1)
+    await antwoord(ANNA, 1, 'Rome')
+    await antwoord(BRAM, 1, 'Rome')
+    await toon()
+    await start(2)
+    await antwoord(ANNA, 2, '5')
+    await antwoord(BRAM, 2, '4')
+    expect(await scores()).toEqual({ Anna: 3, Bram: 1 })
+    const fout = (await zieAntwoorden(HOST)).find((a) => a.tekst === '4')
+    await als(HOST, 'select beoordeel($1, $2, true)', [game.id, [fout.id]])
+    expect(await scores()).toEqual({ Anna: 3, Bram: 3 })
+  })
+
   test('deelnemen: opnieuw laden behoudt speler, namen zijn uniek', async () => {
     const [weer] = await doeMee(ANNA, 'Iets anders')
     expect(weer.naam).toBe('Anna')

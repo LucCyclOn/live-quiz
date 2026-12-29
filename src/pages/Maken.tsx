@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { parseVragen, STANDAARD_PER_RONDE, toonMarge } from '../lib/parser'
-import { mijnSpellen, rpc, type Spel } from '../lib/spel'
+import { mijnSpellen, punten, rpc, type Spel } from '../lib/spel'
 import { foutmelding } from '../lib/supabase'
 
 const SLEUTEL = 'quiz-concept'
@@ -33,9 +33,13 @@ export function Maken() {
         p_rondes: rondes.map((r) => ({
           naam: r.naam,
           stemmen: r.stemmen,
+          punten: r.punten,
           vragen: r.vragen.map(({ vraag, antwoorden, marge }) => ({ vraag, antwoorden, marge })),
         })),
       })
+      // Een database met een ouder schema.sql negeert de punten zonder iets te melden.
+      if (rondes.some((r, i) => r.punten !== spel.rondes[i].punten))
+        throw new Error('De database kent [2 punten] nog niet. Voer schema.sql opnieuw uit in Supabase en probeer het nog eens.')
       location.hash = `#/host/${spel.id}`
     } catch (e) {
       setFout(foutmelding(e))
@@ -55,7 +59,7 @@ export function Maken() {
         <p className="hulp" id="uitleg">
           Eén per regel, in de volgorde van je PowerPoint: <code>vraag ; antwoord</code>. Meer goede antwoorden? Zet er <code>/</code> tussen.
           Bij een inschattingsvraag zet je de marge erachter: <code>99% [95-100]</code> keurt alles van 95 t/m 100 goed.
-          Een regel als <code># Muziek</code> begint een nieuwe ronde.
+          Een regel als <code># Muziek</code> begint een nieuwe ronde. Met <code># Muziek [2 punten]</code> levert elk goed antwoord in die ronde 2 punten op.
           Laten stemmen op elkaar? Zet <code>[stemmen]</code> achter de naam van de ronde en typ daaronder alleen de vragen, zonder antwoord.
         </p>
         <textarea
@@ -98,6 +102,7 @@ export function Maken() {
               <summary>
                 <b>{r.naam}</b>
                 {r.stemmen && <span>stemronde</span>}
+                {r.punten && <span>{punten(r.punten)} per goed antwoord</span>}
                 <span>vraag {vragen.indexOf(r.vragen[0]) + 1} t/m {vragen.indexOf(r.vragen.at(-1)!) + 1}</span>
                 {letOp > 0 && <span className="let-op">{letOp} om te controleren</span>}
               </summary>
