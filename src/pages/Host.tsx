@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Laden } from '../components/Laden'
 import { Nakijken } from '../components/Nakijken'
 import { Ranglijst } from '../components/Stand'
+import { Slok } from '../components/Slok'
 import { Stemuitslag } from '../components/Stemuitslag'
 import { Verst } from '../components/Verst'
 import { isStemronde, rpc, speelLink, useSpel } from '../lib/spel'
@@ -113,7 +114,7 @@ export function Host({ gameId }: { gameId: string }) {
 
       {(spel.status === 'ronde_nakijken' || (spel.status === 'ronde_actief' && !spel.vraag_open)) && (stemmen
         ? laatste && <Stemuitslag vraag={laatste} spelers={spelers} />
-        : <Verst data={data} />)}
+        : <><Slok data={data} /><Verst data={data} /></>)}
 
       {(spel.status === 'ronde_klaar' || spel.status === 'klaar') &&
         <section className="kaart"><h2>Stand</h2><Ranglijst spelers={spelers} /></section>}

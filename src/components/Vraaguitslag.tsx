@@ -1,9 +1,10 @@
+import { Slok } from './Slok'
 import { Stemuitslag } from './Stemuitslag'
 import { Verst } from './Verst'
 import { isStemronde, margeVan, punten, type SpelData } from '../lib/spel'
 
 /** Goed of fout (of de stemmen), direct nadat een vraag dichtgaat. Blijft staan tot de host verdergaat. */
-export function Vraaguitslag({ data, spelerId }: { data: SpelData; spelerId: string }) {
+export function Vraaguitslag({ data, spelerId, ververs }: { data: SpelData; spelerId: string; ververs: () => void }) {
   const { spel, spelers, vragen, antwoorden } = data
   const nummer = spel.huidige_vraag - 1
   const vraag = vragen.find((v) => v.nummer === nummer)
@@ -24,6 +25,7 @@ export function Vraaguitslag({ data, spelerId }: { data: SpelData; spelerId: str
             : !goed && <p>Goed was: <b>{vraag.antwoorden[0]}</b></p>}
         </section>
       )}
+      <Slok key={nummer} data={data} spelerId={spelerId} ververs={ververs} />
       <Verst data={data} spelerId={spelerId} />
       {!stemmen && <p>Je hebt {punten(spelers.find((s) => s.id === spelerId)?.totaalscore ?? 0)}.</p>}
       <p>{spel.status === 'ronde_nakijken'

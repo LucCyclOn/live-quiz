@@ -24,12 +24,15 @@ export interface Antwoord {
   id: string; nummer: number; player_id: string; tekst: string; correct: boolean | null
   /** Alleen bij gesloten inschattingsvragen: afstand tot het precieze antwoord. */
   afwijking?: number | null
+  ingediend_op: string
+  /** Aan wie deze speler, als snelste met het goede antwoord, een slok gaf. */
+  slok_voor?: string | null
 }
 
 export interface SpelData {
   spel: Spel
   spelers: Speler[]
-  /** Vragen en antwoorden van de huidige ronde, voor zover je ze mag zien. */
+  /** Vragen en antwoorden van de huidige ronde, voor zover je ze mag zien. Snelste antwoord per vraag eerst. */
   vragen: Vraagrij[]
   antwoorden: Antwoord[]
 }
@@ -74,7 +77,7 @@ async function haalOp(gameId: string): Promise<SpelData | null> {
     supabase.from('questions').select('*').eq('game_id', gameId)
       .gte('nummer', ronde.van).lte('nummer', ronde.tot).order('nummer'),
     supabase.from('answers').select('*').eq('game_id', gameId)
-      .gte('nummer', ronde.van).lte('nummer', ronde.tot).order('nummer'),
+      .gte('nummer', ronde.van).lte('nummer', ronde.tot).order('nummer').order('ingediend_op'),
   ])
   const fout = s.error ?? v.error ?? a.error
   if (fout) throw fout

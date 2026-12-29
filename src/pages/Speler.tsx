@@ -86,7 +86,7 @@ function Spelen({ gameId, ik }: { gameId: string; ik: string }) {
   if (spel.vraag_open)
     return <Antwoordformulier key={spel.huidige_vraag} data={data} spelerId={speler?.id ?? ''} ververs={ververs} />
   if (spel.status === 'ronde_actief' || spel.status === 'ronde_nakijken')
-    return <Vraaguitslag data={data} spelerId={speler?.id ?? ''} />
+    return <Vraaguitslag data={data} spelerId={speler?.id ?? ''} ververs={ververs} />
   return <Uitslag data={data} spelerId={speler?.id ?? ''} />
 }
 

@@ -64,6 +64,7 @@ create table if not exists public.answers (
   ingediend_op timestamptz not null default clock_timestamp(),
   correct      boolean,                                     -- leeg zolang de vraag open is
   afwijking    numeric,                                     -- inschattingsvraag: afstand tot het precieze antwoord
+  slok_voor    uuid references public.players on delete set null, -- aan wie de snelste met het goede antwoord een slok gaf
   unique (player_id, nummer),                               -- één antwoord per speler per vraag
   foreign key (game_id, nummer) references public.questions on delete cascade
 );
@@ -93,6 +94,9 @@ alter table public.answers add column if not exists afwijking numeric;
 alter table public.questions add column if not exists stemmen jsonb;
 alter table public.questions drop constraint if exists questions_antwoorden_check;
 alter table public.questions add constraint questions_antwoorden_check check (cardinality(antwoorden) <= 20);
+
+-- Database van vóór het slokken uitdelen bijwerken.
+alter table public.answers add column if not exists slok_voor uuid references public.players on delete set null;
 
 -- Wie op wie stemde. Dit staat bewust buiten de API: ook de host ziet alleen de aantallen.
 -- In answers komt een lege rij, zodat zichtbaar is wie er al gestemd heeft.
@@ -543,6 +547,37 @@ begin
   perform intern.sluit_als_iedereen_klaar_is(g.id);
 end $$;
 
+-- Wie als eerste het goede antwoord gaf, laat één andere speler drinken. Dat kan tot de volgende vraag opengaat.
+-- Niet bij inschattingsvragen: daar drinkt al wie er het verst naast zit.
+create or replace function public.geef_slok(p_game uuid, p_nummer int, p_speler uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare g public.games; p public.players; snelste public.answers;
+begin
+  select * into p from public.players where game_id = p_game and user_id = auth.uid();
+  if not found then raise exception 'Je doet niet mee aan dit spel.'; end if;
+  select * into g from public.games where id = p_game for update;
+  -- Een gegeven slok staat vast; opnieuw versturen is onschadelijk.
+  if exists (select 1 from public.answers
+             where player_id = p.id and nummer = p_nummer and slok_voor is not null) then return; end if;
+  if g.vraag_open or g.status not in ('ronde_actief', 'ronde_nakijken') or p_nummer is distinct from g.huidige_vraag - 1 then
+    raise exception 'Je kunt voor deze vraag geen slok meer uitdelen.';
+  end if;
+  if exists (select 1 from public.answers where game_id = g.id and nummer = p_nummer and slok_voor is not null) then
+    raise exception 'Voor deze vraag is al een slok uitgedeeld.';
+  end if;
+  select a.* into snelste
+  from public.answers a join public.questions q on q.game_id = a.game_id and q.nummer = a.nummer
+  where a.game_id = g.id and a.nummer = p_nummer and a.correct and q.marge_van is null
+  order by a.ingediend_op limit 1;
+  if snelste.player_id is distinct from p.id then
+    raise exception 'Alleen wie als eerste het goede antwoord gaf, deelt een slok uit.';
+  end if;
+  if p_speler = p.id or not exists (select 1 from public.players where id = p_speler and game_id = g.id) then
+    raise exception 'Kies een andere speler uit de lijst.';
+  end if;
+  update public.answers set slok_voor = p_speler where id = snelste.id;
+end $$;
+
 -- Vervallen sinds het spelen per vraag.
 drop function if exists public.sluit_ronde(uuid, int);
 drop function if exists public.heropen_ronde(uuid);
@@ -592,12 +627,12 @@ grant execute on function
 revoke all on function
   public.maak_spel(jsonb), public.doe_mee(text, text), public.start_ronde(uuid, int),
   public.geef_antwoord(uuid, int, text), public.open_vraag(uuid, int), public.sluit_vraag(uuid, int), public.wacht_op_speler(uuid, uuid, boolean),
-  public.beoordeel(uuid, uuid[], boolean), public.toon_uitslag(uuid), public.rond_spel_af(uuid)
+  public.beoordeel(uuid, uuid[], boolean), public.geef_slok(uuid, int, uuid), public.toon_uitslag(uuid), public.rond_spel_af(uuid)
   from public, anon;
 grant execute on function
   public.maak_spel(jsonb), public.doe_mee(text, text), public.start_ronde(uuid, int),
   public.geef_antwoord(uuid, int, text), public.open_vraag(uuid, int), public.sluit_vraag(uuid, int), public.wacht_op_speler(uuid, uuid, boolean),
-  public.beoordeel(uuid, uuid[], boolean), public.toon_uitslag(uuid), public.rond_spel_af(uuid)
+  public.beoordeel(uuid, uuid[], boolean), public.geef_slok(uuid, int, uuid), public.toon_uitslag(uuid), public.rond_spel_af(uuid)
   to authenticated;
 
 -- ---------- Realtime ----------

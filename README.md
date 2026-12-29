@@ -43,6 +43,14 @@ Hoeveel procent van de aarde is water? ; 71% [65-75]
 - Hoofdletters, accenten en leestekens tellen niet mee. Eén typefout mag bij antwoorden vanaf 5 tekens.
   Getallen moeten kloppen; `5` en `vijf` zijn gelijk.
 
+## Slok uitdelen
+
+- Wie als eerste het goede antwoord gaf, krijgt na het sluiten van de vraag een melding en tikt aan wie een slok
+  moet nemen. Daarna ziet iedereen op de telefoon wie er drinkt; jij ziet het in de bediening.
+- Kiezen kan tot je de volgende vraag opent of de stand toont. In de bediening zie je of er nog gekozen wordt.
+- Keur je een eerder antwoord alsnog goed, dan mag die speler uitdelen, tenzij de slok al vergeven is.
+- Niet bij inschattingsvragen (daar drinkt wie er het verst naast zit) en niet in een stemronde.
+
 ## Stemronde
 
 ```
