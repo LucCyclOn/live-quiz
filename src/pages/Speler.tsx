@@ -4,6 +4,7 @@ import { Laden } from '../components/Laden'
 import { Ranglijst, winnaars } from '../components/Stand'
 import { Stemuitslag } from '../components/Stemuitslag'
 import { Vraaguitslag } from '../components/Vraaguitslag'
+import { metNummer } from '../lib/parser'
 import { isStemronde, margeVan, mijnId, punten, ranglijst, rpc, useSpel, zoekSpel, type SpelData } from '../lib/spel'
 import { foutmelding } from '../lib/supabase'
 
@@ -110,7 +111,7 @@ function Uitslag({ data, spelerId }: { data: SpelData; spelerId: string }) {
           const anderen = antwoorden.filter((a) => a.nummer === v.nummer && a.player_id !== spelerId && a.tekst)
           return (
             <li key={v.nummer} className={mijn?.correct ? 'goed' : 'fout'}>
-              <p><b>{v.nummer}. {v.vraagtekst}</b></p>
+              <p><b>{metNummer(v.nummer, v.vraagtekst)}</b></p>
               <p className="mijn">{mijn?.correct ? '✓' : '✗'} {mijn?.tekst || 'Niet ingevuld'}</p>
               {margeVan(v)
                 ? <p>Precies: <b>{v.antwoorden[0]}</b>. Goed was {margeVan(v)}.</p>

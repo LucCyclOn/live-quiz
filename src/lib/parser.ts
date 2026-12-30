@@ -40,6 +40,18 @@ function splits(tekst: string, teken: string): string[] {
   return delen
 }
 
+/**
+ * Haalt een eigen nummer van de host van de vraag af: `2.1 Hoeveel…` of `5. Hoeveel…`.
+ * Een los getal zonder punt, zoals in `7 dwergen: wie mist er?`, hoort bij de vraag.
+ */
+export function splitsNummer(vraag: string): { eigen?: string; tekst: string } {
+  const [, lang, kort, tekst] = /^(?:(\d{1,2}\.\d{1,2})[.):]?|(\d{1,2})[.):])\s+(\S[^]*)$/.exec(vraag) ?? []
+  return tekst ? { eigen: lang ?? kort, tekst } : { tekst: vraag }
+}
+
+/** De vraag met een nummer ervoor: dat van de host zelf, of anders het volgnummer. */
+export const metNummer = (nummer: number, vraag: string) => (splitsNummer(vraag).eigen ? vraag : `${nummer}. ${vraag}`)
+
 const schoon = (t: string) => t.replace(/\\([;/])/g, '$1').trim()
 
 const STEMMEN = /\[\s*stem(?:men|ronde)?\s*\]/i

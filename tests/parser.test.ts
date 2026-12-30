@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { parseVragen, toonMarge } from '../src/lib/parser'
+import { metNummer, parseVragen, splitsNummer, toonMarge } from '../src/lib/parser'
 
 test('leest vraag en meerdere antwoorden, slaat lege regels over', () => {
   const { vragen, fouten } = parseVragen('Hoofdstad van Frankrijk ; Parijs / Paris\r\n\n2+2? ; 4')
@@ -89,4 +89,13 @@ test('punten per ronde staan achter de naam', () => {
   expect(fouten).toEqual([])
   expect(rondes.map((r) => [r.naam, r.punten])).toEqual([['Muziek', undefined], ['Ronde 3: AI slop', 2], ['Slot', undefined]])
   expect(parseVragen('# AI [0 punten]\nEcht of AI? ; AI').fouten[0]).toMatchObject({ regel: 1, melding: expect.stringMatching(/1 tot 10 punten/) })
+})
+
+test('eigen nummer van de host vooraan de vraag', () => {
+  expect(splitsNummer('2.1 Hoeveel procent?')).toEqual({ eigen: '2.1', tekst: 'Hoeveel procent?' })
+  expect(splitsNummer('5. Twee moeders')).toEqual({ eigen: '5', tekst: 'Twee moeders' })
+  for (const t of ['7 dwergen: wie mist er?', '10.000 meter schaatsen: wie won?', '3,5 is de helft van?', '2.1', 'Wie won in 2.1 seconden?', ''])
+    expect(splitsNummer(t), t).toEqual({ tekst: t })
+  expect(metNummer(7, '2.1 Hoeveel?')).toBe('2.1 Hoeveel?')
+  expect(metNummer(7, 'Hoeveel?')).toBe('7. Hoeveel?')
 })

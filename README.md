@@ -1,7 +1,7 @@
 # Live Quiz
 
 Antwoordformulier en scorebord voor een quizavond. De vragen staan in je eigen PowerPoint op de tv;
-je vrienden vullen hun antwoorden in op hun telefoon. De app kijkt na en houdt de stand bij.
+je vrienden lezen ze ook op hun telefoon en vullen daar hun antwoord in. De app kijkt na en houdt de stand bij.
 Gemaakt met React, Vite, TypeScript en Supabase.
 
 ## Zo speel je
@@ -34,6 +34,9 @@ Hoeveel procent van de aarde is water? ; 71% [65-75]
 
 - Eén vraag per regel: `vraag ; antwoord`. Een regel met `#` begint een ronde. Zonder zulke regels
   verdeelt de app de vragen zelf, standaard 10 per ronde.
+- Begin een vraag met je eigen nummer (`2.1 Hoeveel…` of `5. Hoeveel…`) en de app toont dat nummer. Zonder eigen
+  nummer telt de app door over alle rondes.
+- Spelers zien de tekst van een vraag zodra jij hem opent. Het antwoord en de marge zien ze pas na het sluiten.
 - Zet `[2 punten]` achter de naam van een ronde, zoals `# AI slop [2 punten]`, en elk goed antwoord in die ronde
   levert 2 punten op. Zonder toevoeging is het 1 punt. Het maximum is 10.
 - `/` scheidt meerdere goede antwoorden. Hoort de streep bij het antwoord, typ dan `\/`. Een puntkomma wordt `\;`.

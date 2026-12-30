@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { renderSVG } from 'uqr'
 import { Laden } from '../components/Laden'
 import { Podium, Ranglijst, winnaars } from '../components/Stand'
-import { isStemronde, speelLink, useSpel } from '../lib/spel'
+import { isStemronde, speelLink, toonVraag, useSpel } from '../lib/spel'
 
 /** Alleen kijken, geen knoppen en nooit antwoorden: veilig om op de tv te laten staan. */
 export function Tv({ gameId }: { gameId: string }) {
@@ -32,7 +32,7 @@ export function Tv({ gameId }: { gameId: string }) {
     return (
       <main className="tv midden">
         <p>{ronde.naam}</p>
-        <h1>Vraag {spel.vraag_open ? spel.huidige_vraag : spel.huidige_vraag - 1}</h1>
+        <h1>Vraag {toonVraag(data, spel.vraag_open ? spel.huidige_vraag : spel.huidige_vraag - 1).nummer}</h1>
         <p>{isStemronde(spel)
           ? spel.vraag_open ? 'Stem op je telefoon.' : 'Wie kreeg de meeste stemmen? Kijk op je telefoon.'
           : spel.vraag_open ? 'Vul je antwoord in op je telefoon.' : 'Goed of fout? Kijk op je telefoon.'}</p>

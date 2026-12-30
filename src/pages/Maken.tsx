@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { parseVragen, STANDAARD_PER_RONDE, toonMarge } from '../lib/parser'
+import { parseVragen, splitsNummer, STANDAARD_PER_RONDE, toonMarge } from '../lib/parser'
 import { mijnSpellen, punten, rpc, type Spel } from '../lib/spel'
 import { foutmelding } from '../lib/supabase'
 
@@ -51,13 +51,13 @@ export function Maken() {
     <main className="maken">
       <header>
         <h1>Nieuwe quiz</h1>
-        <p>De app kijkt na met deze lijst. Je vrienden zien de vragen in je PowerPoint, op hun telefoon staat alleen het vraagnummer.</p>
+        <p>De app kijkt na met deze lijst. Op hun telefoon zien je vrienden de vraag, niet het antwoord.</p>
       </header>
 
       <section className="kaart">
         <label htmlFor="vragen">Vragen en antwoorden</label>
         <p className="hulp" id="uitleg">
-          Eén per regel, in de volgorde van je PowerPoint: <code>vraag ; antwoord</code>. Meer goede antwoorden? Zet er <code>/</code> tussen.
+          Eén per regel, in de volgorde van je PowerPoint: <code>vraag ; antwoord</code>. Begint een vraag met een eigen nummer, zoals <code>2.1</code>, dan toont de app dat nummer. Meer goede antwoorden? Zet er <code>/</code> tussen.
           Bij een inschattingsvraag zet je de marge erachter: <code>99% [95-100]</code> keurt alles van 95 t/m 100 goed.
           Een regel als <code># Muziek</code> begint een nieuwe ronde. Met <code># Muziek [2 punten]</code> levert elk goed antwoord in die ronde 2 punten op.
           Laten stemmen op elkaar? Zet <code>[stemmen]</code> achter de naam van de ronde en typ daaronder alleen de vragen, zonder antwoord.
@@ -96,6 +96,7 @@ export function Maken() {
 
         {vragen.length === 0 && <p className="hulp">Je rondes verschijnen hier zodra je vragen plakt.</p>}
         {rondes.map((r, i) => {
+          const nr = (v: (typeof vragen)[number]) => splitsNummer(v.vraag).eigen ?? vragen.indexOf(v) + 1
           const letOp = r.vragen.filter((v) => v.waarschuwing).length
           return (
             <details key={i} className="ronde">
@@ -103,12 +104,12 @@ export function Maken() {
                 <b>{r.naam}</b>
                 {r.stemmen && <span>stemronde</span>}
                 {r.punten && <span>{punten(r.punten)} per goed antwoord</span>}
-                <span>vraag {vragen.indexOf(r.vragen[0]) + 1} t/m {vragen.indexOf(r.vragen.at(-1)!) + 1}</span>
+                <span>vraag {nr(r.vragen[0])}{r.vragen.length > 1 && ` t/m ${nr(r.vragen.at(-1)!)}`}</span>
                 {letOp > 0 && <span className="let-op">{letOp} om te controleren</span>}
               </summary>
               <ol start={vragen.indexOf(r.vragen[0]) + 1}>
                 {r.vragen.map((v) => (
-                  <li key={v.regel}>
+                  <li key={v.regel} className={splitsNummer(v.vraag).eigen && 'eigen-nummer'}>
                     {v.vraag}
                     {!r.stemmen && <span className="goede">{v.antwoorden.map((a) => <span key={a}>{a}</span>)}{v.marge && <span>marge: {toonMarge(v.marge)}</span>}</span>}
                     {v.waarschuwing && <p className="let-op">Regel {v.regel}: {v.waarschuwing}</p>}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { isStemronde, rpc, type SpelData } from '../lib/spel'
+import { isStemronde, rpc, toonVraag, type SpelData } from '../lib/spel'
 import { foutmelding } from '../lib/supabase'
 import { vuurwerk } from '../lib/vuurwerk'
 
@@ -55,7 +55,12 @@ export function Antwoordformulier({ data, spelerId, ververs }: Props) {
     setVerstuurd(tekst.trim())
   }
 
-  const kop = <p className="ronde-naam">{spel.rondes[spel.huidige_ronde - 1].naam} · vraag {nummer}</p>
+  const vraag = toonVraag(data, nummer)
+  const vraagtekst = vraag.tekst && <p className="vraagtekst">{vraag.tekst}</p>
+  const kop = <>
+    <p className="ronde-naam">{spel.rondes[spel.huidige_ronde - 1].naam} · vraag {vraag.nummer}</p>
+    {vraagtekst}
+  </>
 
   const gekozen = spelers.find((s) => s.id === (verstuurd ?? tekst))
 
@@ -107,7 +112,7 @@ export function Antwoordformulier({ data, spelerId, ververs }: Props) {
     <main className="telefoon">
       <p className="ronde-naam">{spel.rondes[spel.huidige_ronde - 1].naam}</p>
       <form onSubmit={verstuur}>
-        <label htmlFor="antwoord"><h1>Vraag {nummer}</h1></label>
+        <label htmlFor="antwoord"><h1>Vraag {vraag.nummer}</h1>{vraagtekst}</label>
         <input
           id="antwoord" autoFocus type="text" maxLength={200} placeholder="Jouw antwoord"
           autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="send"

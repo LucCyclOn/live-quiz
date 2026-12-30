@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { metNummer } from '../lib/parser'
 import { margeVan, type Antwoord, type SpelData } from '../lib/spel'
 
 interface Props {
@@ -37,7 +38,7 @@ export function Nakijken({ data, beoordeel, bezig }: Props) {
           }
         return (
           <article key={v.nummer} className="controle">
-            <h3>{v.nummer}. {v.vraagtekst}</h3>
+            <h3>{metNummer(v.nummer, v.vraagtekst)}</h3>
             <p className="hulp">Goed: {v.antwoorden.join(' / ')}{margeVan(v) && ` (marge: ${margeVan(v)})`}</p>
             {!groepen.size && <p className="hulp">Niemand heeft geantwoord.</p>}
             <ul>

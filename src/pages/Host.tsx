@@ -5,7 +5,7 @@ import { Ranglijst } from '../components/Stand'
 import { Slok } from '../components/Slok'
 import { Stemuitslag } from '../components/Stemuitslag'
 import { Verst } from '../components/Verst'
-import { isStemronde, rpc, speelLink, useSpel } from '../lib/spel'
+import { isStemronde, rpc, speelLink, toonVraag, useSpel } from '../lib/spel'
 import { foutmelding } from '../lib/supabase'
 
 /** Bediening op de laptop. Wat iedereen mag zien staat op het tv-scherm (Tv.tsx). */
@@ -20,6 +20,7 @@ export function Host({ gameId }: { gameId: string }) {
   const stemmen = isStemronde(spel)
   const laatste = vragen.find((v) => v.nummer === spel.huidige_vraag - 1)
   const ronde = spel.rondes[spel.huidige_ronde - 1]
+  const nr = (nummer: number) => toonVraag(data, nummer).nummer
   const volgende = spel.rondes[spel.huidige_ronde]
 
   const klaar = new Set(antwoorden.filter((a) => a.nummer === spel.huidige_vraag).map((a) => a.player_id))
@@ -55,7 +56,7 @@ export function Host({ gameId }: { gameId: string }) {
           <p>Bediening · code <b className="accent">{spel.code}</b></p>
           <h1>{{
             lobby: 'Wachten op spelers',
-            ronde_actief: `${ronde?.naam}: vraag ${spel.vraag_open ? spel.huidige_vraag : spel.huidige_vraag - 1} ${spel.vraag_open ? 'is open' : 'is dicht'}`,
+            ronde_actief: `${ronde?.naam}: vraag ${nr(spel.vraag_open ? spel.huidige_vraag : spel.huidige_vraag - 1)} ${spel.vraag_open ? 'is open' : 'is dicht'}`,
             ronde_nakijken: `${ronde?.naam} zit erop`,
             ronde_klaar: `Uitslag na ${ronde?.naam}`,
             klaar: 'De quiz is afgelopen',
@@ -72,7 +73,7 @@ export function Host({ gameId }: { gameId: string }) {
           <button className="tweede" onClick={kopieer}>{gekopieerd ? 'Link gekopieerd' : 'Kopieer link voor spelers'}</button>
         </>}
         {spel.status === 'ronde_actief' && !spel.vraag_open &&
-          <button disabled={bezig} onClick={() => doe('open_vraag', { p_nummer: spel.huidige_vraag })}>Open vraag {spel.huidige_vraag}</button>}
+          <button disabled={bezig} onClick={() => doe('open_vraag', { p_nummer: spel.huidige_vraag })}>Open vraag {nr(spel.huidige_vraag)}</button>}
         {spel.status === 'ronde_nakijken' &&
           <button disabled={bezig} onClick={() => doe('toon_uitslag')}>Toon de stand</button>}
         {spel.status === 'ronde_klaar' && (volgende
@@ -108,7 +109,7 @@ export function Host({ gameId }: { gameId: string }) {
             ))}
           </ul>
           {/* Niet op de plek van 'Open vraag': een klik net na het sluiten opent dan niet de volgende. */}
-          <button className="breed" disabled={bezig} onClick={() => doe('sluit_vraag', { p_nummer: spel.huidige_vraag })}>Sluit vraag {spel.huidige_vraag}</button>
+          <button className="breed" disabled={bezig} onClick={() => doe('sluit_vraag', { p_nummer: spel.huidige_vraag })}>Sluit vraag {nr(spel.huidige_vraag)}</button>
         </section>
       )}
 

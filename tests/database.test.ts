@@ -287,6 +287,20 @@ describe('spelverloop en beveiliging', () => {
       expect(await als(VREEMDE, `select * from ${t}`)).toEqual([])
   })
 
+  test('spelers lezen de tekst van alleen de open vraag, zonder het antwoord', async () => {
+    const lees = (u: string | null) => als(u, 'select * from lees_open_vraag($1)', [game.id])
+    expect(await lees(ANNA)).toEqual([]) // nog niet gestart
+    await start(1)
+    for (const u of [ANNA, HOST]) expect(await lees(u)).toEqual([{ nummer: 1, vraagtekst: 'Hoofdstad van Frankrijk' }])
+    expect(await zieVragen(ANNA)).toBe(0) // de rij met het antwoord blijft dicht
+    expect(await lees(VREEMDE)).toEqual([])
+    await expect(lees(null)).rejects.toThrow('permission denied')
+    await sluit(1)
+    expect(await lees(ANNA)).toEqual([]) // vraag 2 blijft geheim tot de host hem opent
+    await open(2)
+    expect(await lees(ANNA)).toEqual([{ nummer: 2, vraagtekst: 'Hoofdstad van Italië' }])
+  })
+
   test('niemand kan vooruit: de host opent elke volgende vraag', async () => {
     await start(1)
     await expect(antwoord(ANNA, 2, 'Rome')).rejects.toThrow('niet open')

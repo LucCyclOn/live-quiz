@@ -70,6 +70,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .ronde { border-top: 1px solid var(--lijn); }
 .ronde summary { min-height: 52px; padding: .8rem 0; cursor: pointer; }
 .ronde summary span { color: var(--zacht); margin-left: .7rem; }
+.ronde .eigen-nummer { list-style: none; }
 .ronde ol { padding: 0 0 1rem 2.2rem; display: grid; gap: .7rem; overflow-wrap: anywhere; }
 .goede { display: flex; flex-wrap: wrap; gap: .35rem; }
 .goede span { background: #e4eeeb; border-radius: 8px; padding: .05rem .5rem; }
@@ -119,6 +120,8 @@ button.klein { min-height: 44px; font-size: 1rem; padding: .3rem .9rem; backgrou
 .telefoon .codeveld { font-size: 2.2rem; font-weight: 800; letter-spacing: .15em; text-align: center; }
 .telefoon form button { min-height: 64px; }
 .ronde-naam { color: var(--accent); font-weight: 700; }
+.vraagtekst { font-size: 1.25rem; line-height: 1.35; overflow-wrap: anywhere; }
+label .vraagtekst { margin-top: .6rem; font-weight: 400; }
 .status { min-height: 1.4em; font-size: .95rem; color: #d8dedd; }
 .onder { margin-top: 1rem; } .onder a { display: inline-block; padding: .6rem 0; }
 .nabeschouwing { list-style: none; padding: 0; display: grid; gap: .5rem; }
