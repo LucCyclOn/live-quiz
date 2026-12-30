@@ -1,7 +1,7 @@
 import { Slok } from './Slok'
 import { Stemuitslag } from './Stemuitslag'
 import { Verst } from './Verst'
-import { isStemronde, margeVan, punten, puntenPerVraag, type SpelData } from '../lib/spel'
+import { isStemronde, margeVan, punten, puntenPerVraag, toonVraag, type SpelData } from '../lib/spel'
 
 /** Goed of fout (of de stemmen), direct nadat een vraag dichtgaat. Blijft staan tot de host verdergaat. */
 export function Vraaguitslag({ data, spelerId, ververs }: { data: SpelData; spelerId: string; ververs: () => void }) {
@@ -14,7 +14,7 @@ export function Vraaguitslag({ data, spelerId, ververs }: { data: SpelData; spel
   const marge = vraag && margeVan(vraag)
   return (
     <main className="telefoon">
-      <p className="ronde-naam">{spel.rondes[spel.huidige_ronde - 1].naam} · vraag {nummer}</p>
+      <p className="ronde-naam">{spel.rondes[spel.huidige_ronde - 1].naam} · vraag {toonVraag(data, nummer).nummer}</p>
       {vraag && stemmen && <Stemuitslag vraag={vraag} spelers={spelers} spelerId={spelerId} />}
       {vraag && !stemmen && (
         <section className={`oordeelkaart ${goed ? 'goed' : 'fout'}`} role="status">
@@ -31,7 +31,7 @@ export function Vraaguitslag({ data, spelerId, ververs }: { data: SpelData; spel
       {!stemmen && <p>Je hebt {punten(spelers.find((s) => s.id === spelerId)?.totaalscore ?? 0)}.</p>}
       <p>{spel.status === 'ronde_nakijken'
         ? 'Dit was de laatste vraag van deze ronde. De stand komt eraan.'
-        : `Vraag ${spel.huidige_vraag} verschijnt zodra de host hem opent.`}</p>
+        : 'De volgende vraag verschijnt zodra de host hem opent.'}</p>
     </main>
   )
 }

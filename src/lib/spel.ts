@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toonMarge } from './parser'
+import { splitsNummer, toonMarge } from './parser'
 import { foutmelding, meldAan, supabase } from './supabase'
 
 export interface Spel {
@@ -35,6 +35,8 @@ export interface SpelData {
   /** Vragen en antwoorden van de huidige ronde, voor zover je ze mag zien. Snelste antwoord per vraag eerst. */
   vragen: Vraagrij[]
   antwoorden: Antwoord[]
+  /** De tekst van de open vraag, zonder het antwoord. Leeg bij een database met een ouder schema.sql. */
+  openVraag?: { nummer: number; vraagtekst: string }
 }
 
 export async function rpc<T = unknown>(functie: string, args: Record<string, unknown>): Promise<T> {
@@ -72,16 +74,18 @@ async function haalOp(gameId: string): Promise<SpelData | null> {
   const spel = g.data[0] as Spel | undefined
   if (!spel) return null
   const ronde = spel.rondes[spel.huidige_ronde - 1] ?? { van: 0, tot: 0 }
-  const [s, v, a] = await Promise.all([
+  const [s, v, a, o] = await Promise.all([
     supabase.from('players').select('id,user_id,naam,totaalscore,wacht_op').eq('game_id', gameId).order('toegetreden_op'),
     supabase.from('questions').select('*').eq('game_id', gameId)
       .gte('nummer', ronde.van).lte('nummer', ronde.tot).order('nummer'),
     supabase.from('answers').select('*').eq('game_id', gameId)
       .gte('nummer', ronde.van).lte('nummer', ronde.tot).order('nummer').order('ingediend_op'),
+    spel.vraag_open ? supabase.rpc('lees_open_vraag', { p_game: gameId }) : { data: [], error: null },
   ])
-  const fout = s.error ?? v.error ?? a.error
+  // Zonder deze functie (ouder schema.sql) werkt de quiz gewoon door, alleen zonder vraagtekst.
+  const fout = s.error ?? v.error ?? a.error ?? (o.error?.code === 'PGRST202' ? null : o.error)
   if (fout) throw fout
-  return { spel, spelers: s.data!, vragen: v.data!, antwoorden: a.data! }
+  return { spel, spelers: s.data!, vragen: v.data!, antwoorden: a.data!, openVraag: o.data?.[0] }
 }
 
 /**
@@ -151,6 +155,13 @@ export function useSpel(gameId: string) {
 export function ranglijst(spelers: Speler[]): (Speler & { plaats: number })[] {
   const op = [...spelers].sort((a, b) => b.totaalscore - a.totaalscore || a.naam.localeCompare(b.naam, 'nl'))
   return op.map((s) => ({ ...s, plaats: op.findIndex((x) => x.totaalscore === s.totaalscore) + 1 }))
+}
+
+/** De tekst en het nummer om te tonen: het eigen nummer van de host ('2.1'), of anders het volgnummer. */
+export function toonVraag({ vragen, openVraag }: SpelData, nummer: number): { nummer: string; tekst: string } {
+  const vraag = vragen.find((v) => v.nummer === nummer) ?? (openVraag?.nummer === nummer ? openVraag : undefined)
+  const { eigen, tekst } = splitsNummer(vraag?.vraagtekst ?? '')
+  return { nummer: eigen ?? String(nummer), tekst }
 }
 
 /** Speelt het spel nu een ronde waarin spelers op elkaar stemmen? */

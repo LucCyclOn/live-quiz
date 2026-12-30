@@ -477,6 +477,15 @@ begin
   return g;
 end $$;
 
+-- De tekst van de vraag die nu open is, voor spelers en host. Geeft bewust geen antwoord of marge terug:
+-- de rij in questions zelf blijft voor spelers dicht tot de host de vraag sluit.
+create or replace function public.lees_open_vraag(p_game uuid) returns table (nummer int, vraagtekst text)
+language sql stable security definer set search_path = '' as $$
+  select q.nummer, q.vraagtekst
+  from public.games g join public.questions q on q.game_id = g.id and q.nummer = g.huidige_vraag
+  where g.id = p_game and g.vraag_open and (intern.is_host(g.id) or intern.is_speler(g.id))
+$$;
+
 -- Een antwoord staat meteen vast. De vraag blijft open tot de host hem sluit.
 -- In een stemronde is p_tekst het id van de speler op wie je stemt.
 create or replace function public.geef_antwoord(p_game uuid, p_nummer int, p_tekst text) returns void
@@ -616,12 +625,12 @@ grant execute on function
   to authenticated;
 
 revoke all on function
-  public.maak_spel(jsonb), public.doe_mee(text, text), public.start_ronde(uuid, int),
+  public.maak_spel(jsonb), public.doe_mee(text, text), public.start_ronde(uuid, int), public.lees_open_vraag(uuid),
   public.geef_antwoord(uuid, int, text), public.open_vraag(uuid, int), public.sluit_vraag(uuid, int), public.wacht_op_speler(uuid, uuid, boolean),
   public.beoordeel(uuid, uuid[], boolean), public.geef_slok(uuid, int, uuid), public.toon_uitslag(uuid), public.rond_spel_af(uuid)
   from public, anon;
 grant execute on function
-  public.maak_spel(jsonb), public.doe_mee(text, text), public.start_ronde(uuid, int),
+  public.maak_spel(jsonb), public.doe_mee(text, text), public.start_ronde(uuid, int), public.lees_open_vraag(uuid),
   public.geef_antwoord(uuid, int, text), public.open_vraag(uuid, int), public.sluit_vraag(uuid, int), public.wacht_op_speler(uuid, uuid, boolean),
   public.beoordeel(uuid, uuid[], boolean), public.geef_slok(uuid, int, uuid), public.toon_uitslag(uuid), public.rond_spel_af(uuid)
   to authenticated;
