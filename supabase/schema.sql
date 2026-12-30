@@ -49,7 +49,7 @@ create table if not exists public.players (
   user_id        uuid not null,
   naam           text not null check (length(naam) between 1 and 20),
   totaalscore    int  not null default 0,
-  wacht_op       boolean not null default true,  -- telt mee voor 'iedereen heeft geantwoord'
+  wacht_op       boolean not null default true,  -- uit = doet even niet mee: niet te kiezen bij stemmen en slokken
   toegetreden_op timestamptz not null default now(),
   unique (game_id, user_id)
 );
@@ -359,20 +359,8 @@ begin
   perform intern.herbereken_scores(g.id);
 end $$;
 
--- Sluit de open vraag als iedereen op wie we wachten heeft geantwoord.
-create or replace function intern.sluit_als_iedereen_klaar_is(p_game uuid) returns void
-language plpgsql volatile set search_path = '' as $$
-begin
-  if exists (
-      select 1 from public.answers a join public.games g on g.id = a.game_id
-      where g.id = p_game and g.vraag_open and a.nummer = g.huidige_vraag)
-    and not exists (
-      select 1 from public.players p join public.games g on g.id = p.game_id
-      where g.id = p_game and p.wacht_op and not exists (
-        select 1 from public.answers a where a.player_id = p.id and a.nummer = g.huidige_vraag)) then
-    perform intern.sluit_open_vraag(p_game);
-  end if;
-end $$;
+-- Vervallen: een vraag sluit niet meer vanzelf, alleen de host sluit hem (sluit_vraag).
+drop function if exists intern.sluit_als_iedereen_klaar_is(uuid);
 
 -- Haalt het spel op en zet het op slot; alleen voor de host.
 create or replace function intern.host_spel(p_game uuid) returns public.games
@@ -489,7 +477,7 @@ begin
   return g;
 end $$;
 
--- Een antwoord staat meteen vast. Heeft iedereen geantwoord, dan sluit de vraag vanzelf.
+-- Een antwoord staat meteen vast. De vraag blijft open tot de host hem sluit.
 -- In een stemronde is p_tekst het id van de speler op wie je stemt.
 create or replace function public.geef_antwoord(p_game uuid, p_nummer int, p_tekst text) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -499,7 +487,7 @@ begin
   if not found then raise exception 'Je doet niet mee aan dit spel.'; end if;
   if length(v_tekst) > 200 then raise exception 'Een antwoord is maximaal 200 tekens.'; end if;
 
-  -- Slot op het spel: de laatste twee antwoorden kunnen elkaar zo niet kruisen.
+  -- Slot op het spel: een antwoord en het sluiten van de vraag kunnen elkaar zo niet kruisen.
   select * into g from public.games where id = p_game for update;
   -- Opnieuw versturen na een haperende verbinding is onschadelijk.
   if exists (select 1 from public.answers where player_id = p.id and nummer = p_nummer) then return; end if;
@@ -516,7 +504,6 @@ begin
   insert into public.answers (game_id, nummer, player_id, tekst) values (g.id, p_nummer, p.id, v_tekst);
   -- Wie weer antwoordt, doet weer mee.
   update public.players set wacht_op = true where id = p.id and not wacht_op;
-  perform intern.sluit_als_iedereen_klaar_is(g.id);
 end $$;
 
 create or replace function public.open_vraag(p_game uuid, p_nummer int) returns public.games
@@ -530,7 +517,7 @@ begin
   return g;
 end $$;
 
--- Niet langer op antwoorden wachten. p_nummer voorkomt dat een dubbele klik een vraag overslaat.
+-- Alleen de host sluit een vraag. p_nummer voorkomt dat een dubbele klik een vraag overslaat.
 create or replace function public.sluit_vraag(p_game uuid, p_nummer int) returns public.games
 language plpgsql security definer set search_path = '' as $$
 declare g public.games := intern.host_spel(p_game);
@@ -542,14 +529,13 @@ begin
   return g;
 end $$;
 
--- Voor wie weg is: de quiz wacht niet meer op deze speler, tot die weer antwoordt.
+-- Voor wie weg is: deze speler doet even niet mee, tot die weer antwoordt.
 create or replace function public.wacht_op_speler(p_game uuid, p_speler uuid, p_wacht boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 declare g public.games := intern.host_spel(p_game);
 begin
-  if p_wacht is null then raise exception 'Kies wel of niet wachten.'; end if;
+  if p_wacht is null then raise exception 'Kies of deze speler wel of niet meedoet.'; end if;
   update public.players set wacht_op = p_wacht where id = p_speler and game_id = g.id;
-  perform intern.sluit_als_iedereen_klaar_is(g.id);
 end $$;
 
 -- Wie als eerste het goede antwoord gaf, laat één andere speler drinken. Dat kan tot de volgende vraag opengaat.
